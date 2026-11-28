@@ -83,6 +83,15 @@ struct ArtifactBundleTests {
         #expect(parsed.version == version && parsed.platform == platform)
     }
 
+    @Test func `the bundle carries the executable and the runtime libraries beside it`() {
+        for file in ["tool", "libswiftCompatibilitySpan.dylib", "libswiftCore.so", "libicuuc.so.74"] {
+            #expect(ArtifactBundle.carries(file, executable: "tool"), "\(file)")
+        }
+        for file in ["LICENSE", "README.md", "tool.dSYM", "THIRD_PARTY_LICENSES.md"] {
+            #expect(!ArtifactBundle.carries(file, executable: "tool"), "\(file)")
+        }
+    }
+
     @Test func `other names are not archives of the tool`() {
         for name in [
             "tool-full-1.2.0-macos-arm64.tar.gz", "other-1.0-macos-arm64.tar.gz", "tool-1.2.0-windows-x86_64.tar.gz",

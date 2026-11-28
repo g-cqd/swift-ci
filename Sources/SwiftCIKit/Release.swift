@@ -166,6 +166,14 @@ public enum ArtifactBundle {
     }
 
     /// The triple of an archive name `<tool>-<version>-<platform>` (`macos-arm64`, `linux-x86_64`, ...).
+    /// Whether an archive's `file` goes into the bundle's `bin/`: the executable and the runtime libraries the release
+    /// bundled beside it (`.so` on Linux, `.dylib` on macOS, such as `libswiftCompatibilitySpan.dylib`), which the
+    /// executable loads from its own directory (`$ORIGIN`, `@loader_path`). Without them a bundled executable does not
+    /// launch where the OS lacks the library.
+    public static func carries(_ file: String, executable: String) -> Bool {
+        file == executable || file.hasSuffix(".dylib") || file.hasSuffix(".so") || file.contains(".so.")
+    }
+
     public static func triple(platform: String) -> String? {
         switch platform {
             case "macos-arm64": "arm64-apple-macosx"

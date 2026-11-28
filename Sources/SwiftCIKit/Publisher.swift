@@ -110,7 +110,7 @@ public struct Publisher {
             let bin = bundle.appendingPathComponent("\(stem)/bin")
             try files.createDirectory(at: bin, withIntermediateDirectories: true)
             for file in try files.contentsOfDirectory(atPath: assets.appendingPathComponent(stem).path)
-            where file == executable || file.contains(".so") {
+            where ArtifactBundle.carries(file, executable: executable) {
                 try files.copyItem(
                     at: assets.appendingPathComponent("\(stem)/\(file)"),
                     to: bin.appendingPathComponent(file)

@@ -93,6 +93,17 @@ struct PlannerTests {
         #expect(try plan(.push, files: []).skipped == nil)
     }
 
+    @Test func `a command naming documentation paths runs when only they changed`() throws {
+        let json = #"""
+            {"commands": [{"id": "doc-options", "run": "true", "os": "linux", "paths": ["README.md", "docs/**"]}]}
+            """#
+        let docs = try plan(json, .push, files: ["docs/options.md"])
+        #expect(docs.skipped == nil)
+        #expect(docs.linux.map(\.id) == ["doc-options"] && docs.macOS.isEmpty)
+        // Documentation it does not name still skips everything.
+        #expect(try plan(json, .push, files: ["release-notes/v1.md"]).skipped == "only documentation changed (1 file)")
+    }
+
     @Test func `matrix checks run on every version, advisory ones without failing the run`() throws {
         let json =
             #"{"swift": {"versions": ["6.4.1", "6.3.3"], "advisory": ["nightly-main"], "matrix": ["linux-debug"]}}"#

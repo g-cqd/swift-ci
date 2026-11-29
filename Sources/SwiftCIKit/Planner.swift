@@ -184,7 +184,18 @@ public struct Planner: Sendable {
         if [.push, .pullRequest, .mergeQueue].contains(event.trigger), let files = changedFiles, !files.isEmpty {
             let documentation = configuration.documentationOnlyPaths.map(Glob.init)
             if files.allSatisfy({ file in documentation.contains { $0.matches(file) } }) {
-                plan.skipped = "only documentation changed (\(files.count) file\(files.count == 1 ? "" : "s"))"
+                // A command that names the files it checks still runs when they changed (a documentation check).
+                let named = configuration.commands.filter {
+                    $0.after == nil && $0.before.isEmpty && !$0.paths.isEmpty && $0.cadence.contains(event.trigger)
+                        && Self.touches(files, $0.paths)
+                }
+                for command in named {
+                    let planned = jobs(for: command.id, os: command.os)
+                    if command.os == .linux { plan.linux += planned } else { plan.macOS += planned }
+                }
+                if named.isEmpty {
+                    plan.skipped = "only documentation changed (\(files.count) file\(files.count == 1 ? "" : "s"))"
+                }
                 return plan
             }
         }

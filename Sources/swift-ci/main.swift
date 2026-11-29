@@ -9,8 +9,10 @@ let usage = """
       swift-ci baseline                        accept the analyzers' current findings (.ci/baselines/<tool>.json)
       swift-ci detect                          what the project is, as swift-ci reads it
       swift-ci validate                        check .ci/action.json and the tool lock
+      swift-ci options <binary> <docs>...      every option a tool's --help lists is documented, and every option the
+                                               docs give the tool exists
       swift-ci licenses [--write]              THIRD_PARTY_LICENSES.md: every resolved package, its pin and the license
-                                           its license file states (the quality check fails when the file differs)
+                                               its license file states (the quality check fails when the file differs)
       swift-ci dependabot [--write]            the repository's .github/dependabot.yml, from its manifests and
                                                workflows (the quality check fails when the file differs)
       swift-ci run advisories                  every pinned version of every Package.resolved against the published
@@ -182,6 +184,33 @@ func main() throws {
             )
             try contents.write(to: url, atomically: true, encoding: .utf8)
             print("wrote \(Dependabot.path)")
+        case "options":
+            // swift-ci options <binary> <file or directory>...: the help and the documentation name the same options.
+            let positional = arguments.positional
+            guard positional.count >= 2 else { throw SwiftCIError("usage: swift-ci options <binary> <docs>...") }
+            let binary = positional[0]
+            let tool = URL(fileURLWithPath: binary).lastPathComponent
+            let help = try OptionsCheck.options(of: binary) { try Shell.output([binary] + $0, quiet: true) }
+            var files: [(name: String, text: String)] = []
+            for path in positional.dropFirst() {
+                let url = root.appendingPathComponent(path)
+                let paths =
+                    path.hasSuffix(".md")
+                    ? [url]
+                    : ((try? FileManager.default.contentsOfDirectory(at: url, includingPropertiesForKeys: nil)) ?? [])
+                        .filter { $0.pathExtension == "md" }
+                for file in paths.sorted(by: { $0.path < $1.path }) {
+                    files.append((file.lastPathComponent, try String(contentsOf: file, encoding: .utf8)))
+                }
+            }
+            let docs = OptionsCheck.documented(files, tool: tool)
+            let found = OptionsCheck.problems(help: help, mentioned: docs.mentioned, given: docs.given)
+            for option in found.undocumented { print("\(tool): \(option) is in --help but not in the documentation") }
+            for option in found.unknown { print("\(tool): \(option) is documented but not in --help") }
+            guard found.undocumented.isEmpty && found.unknown.isEmpty else {
+                throw SwiftCIError("options: the documentation and --help of \(tool) differ")
+            }
+            print("options: the \(help.count) options of \(tool) are documented, and only those")
         case "licenses":
             let configuration = try Configuration.load(root: root, file: configFile)
             if !Licenses.checkedOut(root: root) { try Shell.run(["swift", "package", "resolve"], directory: root) }

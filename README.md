@@ -100,6 +100,11 @@ revision, whether `Package.swift` names it, and the license its own license file
 assumed). With `"licenses": {"enabled": true}` the quality check fails when the file differs, or when a license cannot
 be read: state that one under `licenses.overrides`. Release SBOMs carry the same licenses.
 
+`swift-ci options <binary> <docs>...` runs a tool's `--help` and every subcommand's, and fails when an option it lists
+is not mentioned in the documentation, or when the documentation gives the tool an option it does not have (on a code
+line or in a code span starting with the tool's name, or anywhere in an `options.md`). Run it as a command after a build:
+`{"id": "doc-options", "run": "swift build --product tool && .ci/swift-ci options \"$(swift build --show-bin-path)/tool\" README.md docs"}`.
+
 The `advisories` check (`swift-ci run advisories`, the **Security · Advisories** job) looks every pinned version of every
 `Package.resolved` up in the published advisories of the dependency's own repository and in GitHub's advisory database,
 and fails when one holds it. Both are needed: a maintainer's advisory reaches the database only once GitHub reviews it,

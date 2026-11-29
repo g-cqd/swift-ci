@@ -163,20 +163,20 @@ struct StepsTests {
         )
     }
 
-    @Test func `SwiftLint and SwiftFormat come from the lock; modeler checks; litmus runs only locally`() throws {
+    @Test func `SwiftLint and SwiftFormat come from the lock; fcheck checks; litmus runs only locally`() throws {
         let project = Project(
             kind: .package,
             linux: true,
             formatters: [.swiftLint, .nickSwiftFormat],
             corpus: ["Sources"]
         )
-        let json = #"{"quality": {"analyzers": ["modeler"], "local": ["litmus"]}}"#
+        let json = #"{"quality": {"analyzers": ["fcheck"], "local": ["litmus"]}}"#
         let lines = try steps(CheckID.quality, json, project: project)
         #expect(
             lines == [
                 "dependabot", "install swiftlint", "swiftlint lint --strict --quiet --config .swiftlint.yml",
                 "install swiftformat",
-                "swiftformat --lint .", "install modeler", "modeler check --strict --no-cache --relative-to . Sources"
+                "swiftformat --lint .", "install fcheck", "fcheck check --strict --no-cache --relative-to . Sources"
             ]
         )
         let local = try steps(CheckID.quality, json, project: project, local: true)
@@ -204,6 +204,27 @@ struct StepsTests {
         )
         #expect(throws: SwiftCIError.self) { try steps(CheckID.quality, #"{"quality": {"analyzers": ["swiftlint"]}}"#) }
         #expect(throws: SwiftCIError.self) { try steps(CheckID.quality, #"{"quality": {"analyzers": ["unknown"]}}"#) }
+        // A retired tool says where its checks went.
+        #expect {
+            try steps(CheckID.quality, #"{"quality": {"analyzers": ["modeler"]}}"#)
+        } throws: { "\($0)".contains("became fcheck 0.5") }
+    }
+
+    @Test func `arcleak's obligation checks run from arcleak's archive under their own name and baseline`() throws {
+        let lines = try steps(CheckID.quality, #"{"quality": {"analyzers": ["arcleak", "arcleak-obligations"]}}"#)
+        #expect(
+            lines.suffix(4) == [
+                "install arcleak", "arcleak analyze --strict --no-cache --relative-to . Sources Tests",
+                "install arcleak-obligations",
+                "arcleak-obligations obligations --strict --no-cache --relative-to . Sources Tests"
+            ]
+        )
+        let obligations = try ToolLock.builtIn.tool(named: "arcleak-obligations")
+        #expect(obligations.binaryPath(for: .macOSArm64) == "arcleak-0.18.0-macos-arm64/arcleak")
+        #expect(
+            try obligations.archive(for: .linuxX86_64)
+                == ToolLock.builtIn.tool(named: "arcleak").archive(for: .linuxX86_64)
+        )
     }
 
     @Test func `a command runs as written, and an unknown id is an error`() throws {
@@ -223,7 +244,7 @@ struct StepsTests {
 struct ToolLockTests {
     @Test func `the built-in lock is complete and has every tool for both platforms`() throws {
         try ToolLock.builtIn.validate()
-        for name in ["arcleak", "deadwood", "dolly", "fcheck", "modeler", "swiftlint", "swiftformat"] {
+        for name in ["arcleak", "arcleak-obligations", "deadwood", "dolly", "fcheck", "swiftlint", "swiftformat"] {
             let tool = try ToolLock.builtIn.tool(named: name)
             for platform in ToolLock.Platform.allCases { _ = try tool.archive(for: platform) }
         }
@@ -233,9 +254,9 @@ struct ToolLockTests {
         let dolly = try ToolLock.builtIn.tool(named: "dolly")
         #expect(
             try dolly.archive(for: .linuxX86_64).url
-                == "https://github.com/g-cqd/dolly/releases/download/v0.14.8/dolly-0.14.8-linux-x86_64.tar.gz"
+                == "https://github.com/g-cqd/dolly/releases/download/v0.14.10/dolly-0.14.10-linux-x86_64.tar.gz"
         )
-        #expect(dolly.binaryPath(for: .macOSArm64) == "dolly-0.14.8-macos-arm64/dolly")
+        #expect(dolly.binaryPath(for: .macOSArm64) == "dolly-0.14.10-macos-arm64/dolly")
         let swiftformat = try ToolLock.builtIn.tool(named: "swiftformat")
         #expect(swiftformat.binaryPath(for: .linuxX86_64) == "swiftformat_linux")
         #expect(swiftformat.binaryPath(for: .macOSArm64) == "swiftformat")
@@ -428,18 +449,18 @@ struct LinuxArm64PlatformTests {
 struct LocalToolLockTests {
     @Test func `litmus is pinned for local mutation testing on macOS only`() throws {
         let litmus = try ToolLock.builtIn.tool(named: "litmus")
-        #expect(litmus.version == "0.4.11")
+        #expect(litmus.version == "1.3.8")
         #expect(litmus.archives.keys.sorted() == [ToolLock.Platform.macOSArm64.rawValue])
-        #expect(litmus.binaryPath(for: .macOSArm64) == "litmus-0.4.11-macos-arm64/litmus")
+        #expect(litmus.binaryPath(for: .macOSArm64) == "litmus-1.3.8-macos-arm64/litmus")
         #expect(litmus.arguments == nil)
     }
 
     /// The hashes of the published archives, as GitHub lists them: a wrong one fails every run that installs the tool.
-    @Test func `the tools updated on 2026-11-24 carry the hashes of their archives`() throws {
+    @Test func `the pinned tools carry the hashes of their archives`() throws {
         let litmus = try ToolLock.builtIn.tool(named: "litmus")
         #expect(
             litmus.archives[ToolLock.Platform.macOSArm64.rawValue]?.sha256
-                == "4823be8687be31c79bb5fb80265764920065e0f6013c2a936aa9f53d3c6fabec"
+                == "18039581b25fdb213ced26926ffb061301b1568fda22b3c5b50ed592a9a4b2b9"
         )
         let format = try ToolLock.builtIn.tool(named: "swiftformat")
         #expect(format.version == "0.64.7")

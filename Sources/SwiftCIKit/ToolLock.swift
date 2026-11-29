@@ -78,7 +78,14 @@ public struct ToolLock: Codable, Sendable, Equatable {
 
     public func tool(named name: String) throws -> Tool {
         guard let tool = tools.first(where: { $0.name == name }) else {
-            throw SwiftCIError("\(name) is not in the tool lock (it has: \(tools.map(\.name).joined(separator: ", ")))")
+            // Retired tools say where their checks went.
+            let moved = [
+                "modeler": "modeler became fcheck 0.5: list fcheck instead (its `check`)"
+            ]
+            let hint = moved[name].map { "; \($0)" } ?? ""
+            throw SwiftCIError(
+                "\(name) is not in the tool lock (it has: \(tools.map(\.name).joined(separator: ", ")))\(hint)"
+            )
         }
         return tool
     }
@@ -125,12 +132,19 @@ public struct ToolLock: Codable, Sendable, Equatable {
     }
 
     // swift-format comes with the toolchain (`swift format`), so it is not locked. The hashes below are those of the
-    // published archives, computed on 2026-11-02, litmus and SwiftFormat on 2026-11-24 (the g-cqd ones are aemi's Scripts/analyzers.lock).
+    // published archives, the g-cqd ones from their releases' .sha256 files on 2026-11-29, SwiftFormat on 2026-11-24.
     public static let builtIn: ToolLock = {
-        func gcqd(_ name: String, _ version: String, mac: String, linux: String, command: String = "analyze") -> Tool {
+        func gcqd(
+            _ name: String,
+            _ version: String,
+            mac: String,
+            linux: String,
+            command: String = "analyze",
+            as lockName: String? = nil
+        ) -> Tool {
             let base = "https://github.com/g-cqd/\(name)/releases/download/v{version}/\(name)-{version}"
             return Tool(
-                name: name,
+                name: lockName ?? name,
                 version: version,
                 archives: [
                     Platform.macOSArm64.rawValue: .init(url: base + "-macos-arm64.tar.gz", sha256: mac),
@@ -162,44 +176,48 @@ public struct ToolLock: Codable, Sendable, Equatable {
         return ToolLock(tools: [
             gcqd(
                 "arcleak",
-                "0.17.10",
-                mac: "c704c464e45f93384bcf739cde6db044f4d20082e43bb92bac0a732cbf438f03",
-                linux: "1df960f4966322757bf7eea3422d6bf98c94f429bfdc0bb93aaa03fbeb44c028"
+                "0.18.0",
+                mac: "e30e113b3c510866a6f724339abc5f509510962ce572a4ce35a0206c0d06e208",
+                linux: "c7001b941149ec3b8af7dcfd5367c214807375da971cf8ba27dad6df190125b0"
+            ),
+            // arcleak's obligation checks (formerly fcheck 0.4): the same archive, `arcleak obligations`.
+            gcqd(
+                "arcleak",
+                "0.18.0",
+                mac: "e30e113b3c510866a6f724339abc5f509510962ce572a4ce35a0206c0d06e208",
+                linux: "c7001b941149ec3b8af7dcfd5367c214807375da971cf8ba27dad6df190125b0",
+                command: "obligations",
+                as: "arcleak-obligations"
             ),
             gcqd(
                 "deadwood",
-                "0.16.4",
-                mac: "7dce2c4af747d681d8113789abbb8b8ceb4d34fd36f01a6603808dbde2ee924a",
-                linux: "b164e9d9deb1cfe65415068bbaddb53b3fbab987046555e8d7fc20c5e8ee1b0d"
+                "0.16.6",
+                mac: "5e9ee794564df6ab5740734809d2571fc79919aa653a165ba6b9907ca1484a38",
+                linux: "cb5631fa02028658cfe14ce51e12e21948b0dc816431c1e302d10e67cd602ba2"
             ),
             gcqd(
                 "dolly",
-                "0.14.8",
-                mac: "323161150e723f7f5b65737a2382e0089ce0216527c51286c595e96700444c90",
-                linux: "c8907b5a7d8c49e7c35dc7d8bfd61b859cca2abfd6eee957f5b8abea228bb149"
+                "0.14.10",
+                mac: "a0f2bdeb7d453664b1fbb52a6bb2657265933f204f05ab58c535a0d8270dfb13",
+                linux: "82627159b7e0680730589d0a61b08c01da1bfd5ef1a564648d30ae895ed5d07b"
             ),
+            // fcheck 0.5 is the former modeler: model checks (`check`) and proof citations.
             gcqd(
                 "fcheck",
-                "0.4.11",
-                mac: "cd61d7c35460936f76143ae56feafdef9c77c6f32ea5e7ee8e823d8c25fd232d",
-                linux: "f3fac172f43f27efbde3dc65f246f6ffee3fe271eef46c8316ef1059e8811be9"
-            ),
-            gcqd(
-                "modeler",
-                "0.4.9",
-                mac: "9f98050d00555951bec9a9db1ffa3e466fc67ea2bf4fd9dd87f3658d097cbba8",
-                linux: "174d567b55d47aebf3bbd354e33b3e25f7731130062c7c707a07d822d783afb8",
+                "0.5.0",
+                mac: "c2c1d7fb3e9a776d42e6e73790eaa7c6ce0c09e59b35fb4d612919476e3a4a65",
+                linux: "1720248eaf68aef5082f18c75edda6a13abcf17d0e2f2c056fcd08449ab25bf7",
                 command: "check"
             ),
             // Local-only (mutation testing on this machine); macOS arm64 is the only published archive.
             Tool(
                 name: "litmus",
-                version: "0.4.11",
+                version: "1.3.8",
                 archives: [
                     Platform.macOSArm64.rawValue: .init(
                         url:
                             "https://github.com/g-cqd/litmus/releases/download/v{version}/litmus-{version}-macos-arm64.tar.gz",
-                        sha256: "4823be8687be31c79bb5fb80265764920065e0f6013c2a936aa9f53d3c6fabec"
+                        sha256: "18039581b25fdb213ced26926ffb061301b1568fda22b3c5b50ed592a9a4b2b9"
                     )
                 ],
                 binary: "litmus-{version}-{platform}/litmus",

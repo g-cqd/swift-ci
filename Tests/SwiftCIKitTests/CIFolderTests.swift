@@ -128,7 +128,7 @@ struct AdoptionTests {
 
     @Test func `baseline writes each analyzer's findings into .ci/baselines`() throws {
         let planner = StepPlanner(
-            configuration: try configuration(#"{"quality": {"analyzers": ["dolly", "modeler"]}}"#),
+            configuration: try configuration(#"{"quality": {"analyzers": ["dolly", "fcheck"]}}"#),
             project: package,
             lock: .builtIn
         )
@@ -136,8 +136,8 @@ struct AdoptionTests {
             commandLines(try planner.baselines()) == [
                 "install dolly",
                 "dolly analyze --strict --no-cache --relative-to . --write-baseline .ci/baselines/dolly.json Sources Tests",
-                "install modeler",
-                "modeler check --strict --no-cache --relative-to . --write-baseline .ci/baselines/modeler.json Sources Tests"
+                "install fcheck",
+                "fcheck check --strict --no-cache --relative-to . --write-baseline .ci/baselines/fcheck.json Sources Tests"
             ]
         )
         let mutation = StepPlanner(

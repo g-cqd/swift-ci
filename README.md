@@ -169,7 +169,7 @@ Every key is optional; an unknown key is an error naming its path, so a typo can
   "platforms": [{ "name": "iOS" }, { "name": "watchOS", "destination": "generic/platform=watchOS" }],
   "quality": {
     "paths": ["Sources"],              // what the analyzers read (default: Sources and Tests)
-    "analyzers": ["deadwood", "dolly", "arcleak"],   // also: fcheck, modeler
+    "analyzers": ["deadwood", "dolly", "arcleak"],   // also: arcleak-obligations, fcheck
     "formatters": "auto",              // auto: .swift-format, .swiftlint.yml, .swiftformat at the root
     "include": ["Package.swift", "Sources/**", "Tests/*/*.swift"],   // what swift-format checks (default: all)
     "exclude": ["**/Fixtures/**"],     // files swift-format skips
@@ -215,8 +215,9 @@ Every key is optional; an unknown key is an error naming its path, so a typo can
 
 Quality runs tools from their release archives, pinned in a lock: a version and, per platform, the archive's SHA-256.
 A tool runs only if its archive has the pinned hash and the binary reports the pinned version, so a check cannot
-change because a tool moved under it. The built-in lock pins arcleak, deadwood, dolly, fcheck and modeler (the g-cqd
-analyzers), SwiftLint and SwiftFormat; swift-format comes with the toolchain. Each analyzer runs with
+change because a tool moved under it. The built-in lock pins arcleak, arcleak-obligations (`arcleak obligations`, from
+arcleak's archive), deadwood, dolly and fcheck (the g-cqd analyzers; modeler became fcheck 0.5), litmus (local only),
+SwiftLint and SwiftFormat; swift-format comes with the toolchain. Each analyzer runs with
 `--strict --no-cache --relative-to .` and its committed baseline when there is one.
 
 ## Code scanning

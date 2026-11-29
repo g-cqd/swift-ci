@@ -6,7 +6,7 @@ name: Swift CI
 #     push: { branches: [main], tags: ["v*"] }
 #     pull_request:
 #     merge_group:
-#     schedule: [{ cron: "17 3 * * *" }]
+#     schedule: [{ cron: "<minute> <hour> * * *" }]   # `swift-ci init` derives it from the repository name
 #     workflow_dispatch:
 #   jobs:
 #     ci:

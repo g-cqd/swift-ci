@@ -400,7 +400,7 @@ func runFamily(_ arguments: Arguments, root: URL) throws {
 
 /// `swift-ci cache prune`: the caches a newer one replaced (``CachePrune``). Never fails a job for want of permission.
 func runCache(_ arguments: Arguments) throws {
-    guard arguments.positional.dropFirst().first == "prune" else {
+    guard arguments.positional.first == "prune" else {
         throw SwiftCIError("usage: swift-ci cache prune ...")
     }
     let environment = ProcessInfo.processInfo.environment

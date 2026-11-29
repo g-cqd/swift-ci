@@ -76,6 +76,11 @@ jobs:
           [ "$ADVISORIES" = true ] || { echo "advisories is not an output of the action" >&2; exit 1; }
       - uses: ./
         with: { command: steps, arguments: macos-debug }
+      - name: Cache prune without a token warns and deletes nothing
+        run: |
+          out="$(env -u GITHUB_TOKEN -u GH_TOKEN swift-ci cache prune --prefix swift-ci-smoke- --keep swift-ci-smoke-1)"
+          echo "$out"
+          case "$out" in *"::warning::cache prune:"*) ;; *) echo "no warning" >&2; exit 1 ;; esac
       - name: Linux archive runs without the installed Swift runtime
         env:
           SWIFT_CI_DISPOSABLE_CONTAINER: "1"

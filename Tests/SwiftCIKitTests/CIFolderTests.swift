@@ -95,6 +95,11 @@ struct ScaffoldTests {
         #expect(throws: SwiftCIError.self) { try Scaffold.checkSchedule(root: shared.root, repository: "ask") }
         let own = try Sandbox([".github/workflows/ci.yml": "on:\n  schedule:\n    - cron: \"41 2 * * *\"\n" + call])
         try Scaffold.checkSchedule(root: own.root, repository: "ask")
+        // A comment that quotes the example, as swift-ci's own workflow does, is not a schedule.
+        let quoted = try Sandbox([
+            ".github/workflows/ci.yml": "# schedule: [{ cron: \"17 3 * * *\" }]\n  # cron: \"17 3 * * *\"\n" + call
+        ])
+        try Scaffold.checkSchedule(root: quoted.root, repository: "ask")
         // A workflow that does not call swift-ci's own is not this check's.
         let unrelated = try Sandbox([".github/workflows/nightly.yml": "on:\n  schedule:\n    - cron: \"17 3 * * *\"\n"])
         try Scaffold.checkSchedule(root: unrelated.root, repository: "ask")

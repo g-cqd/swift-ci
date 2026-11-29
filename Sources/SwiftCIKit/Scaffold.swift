@@ -123,8 +123,13 @@ public enum Scaffold {
         let folder = root.appendingPathComponent(".github/workflows")
         let files = (try? FileManager.default.contentsOfDirectory(atPath: folder.path)) ?? []
         for name in files.sorted() where name.hasSuffix(".yml") || name.hasSuffix(".yaml") {
-            guard let text = try? String(contentsOf: folder.appendingPathComponent(name), encoding: .utf8),
-                text.contains("g-cqd/swift-ci/.github/workflows/swift-ci.yml"),
+            guard let file = try? String(contentsOf: folder.appendingPathComponent(name), encoding: .utf8) else {
+                continue
+            }
+            // Not a comment that quotes the example.
+            let text = file.split(separator: "\n").filter { !$0.drop(while: { $0 == " " }).hasPrefix("#") }
+                .joined(separator: "\n")
+            guard text.contains("g-cqd/swift-ci/.github/workflows/swift-ci.yml"),
                 text.contains("cron: \"\(sharedNightly)\"")
             else { continue }
             let time = nightly(repository: repository)

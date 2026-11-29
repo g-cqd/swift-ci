@@ -3,6 +3,10 @@ import Testing
 
 @testable import SwiftCIKit
 
+#if canImport(FoundationNetworking)
+    import FoundationNetworking
+#endif
+
 struct CachePruneTests {
     static let now = Date(timeIntervalSince1970: 1_800_000_000)
     static let main = "refs/heads/main"

@@ -9,7 +9,8 @@ public enum Scaffold {
     }
 
     /// The files for `project`, the workflow pinned to `ref` (a commit of swift-ci, or a branch until there is one).
-    public static func files(project: Project, schemes: [String], ref: String) throws -> [File] {
+    public static func files(project: Project, schemes: [String], ref: String, repository: String = "") throws -> [File]
+    {
         var configuration: [String: Any] = [:]
         if project.isXcode {
             var settings: [String: Any] = ["schemes": schemes]
@@ -22,7 +23,7 @@ public enum Scaffold {
         let text = configuration.isEmpty ? "{}" : String(decoding: data, as: UTF8.self)
         return [
             File(path: CIFolder.configuration, contents: text + "\n"),
-            File(path: ".github/workflows/ci.yml", contents: workflow(ref: ref)),
+            File(path: ".github/workflows/ci.yml", contents: workflow(ref: ref, repository: repository)),
             File(path: bootstrapPath, contents: bootstrap)
         ]
     }
@@ -102,9 +103,42 @@ public enum Scaffold {
         try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: url.path)
     }
 
-    public static func workflow(ref: String) -> String {
+    /// The nightly time of `repository` (UTC): an hour from 01 to 05 and a minute off the quarters, from a hash of the name.
+    ///
+    /// Every repository used to schedule `17 3 * * *`. A nightly run does nothing when no commit landed, but the ones
+    /// that have something to check all asked for the same few macOS runners at once, and waited hours for them.
+    public static func nightly(repository: String) -> (minute: Int, hour: Int) {
+        // FNV-1a: `Hasher` is seeded per process, and the time must be the same each time it is derived.
+        var hash: UInt64 = 0xcbf2_9ce4_8422_2325
+        for byte in repository.lowercased().utf8 { hash = (hash ^ UInt64(byte)) &* 0x0000_0100_0000_01b3 }
+        let minutes = (1 ... 59).filter { $0 % 15 != 0 }
+        return (minutes[Int(hash % UInt64(minutes.count))], 1 + Int((hash >> 32) % 5))
+    }
+
+    /// The cron every repository used to share, which `swift-ci validate` no longer accepts.
+    public static let sharedNightly = "17 3 * * *"
+
+    /// An error when a workflow of `root` that calls swift-ci's reusable workflow still schedules ``sharedNightly``.
+    public static func checkSchedule(root: URL, repository: String) throws {
+        let folder = root.appendingPathComponent(".github/workflows")
+        let files = (try? FileManager.default.contentsOfDirectory(atPath: folder.path)) ?? []
+        for name in files.sorted() where name.hasSuffix(".yml") || name.hasSuffix(".yaml") {
+            guard let text = try? String(contentsOf: folder.appendingPathComponent(name), encoding: .utf8),
+                text.contains("g-cqd/swift-ci/.github/workflows/swift-ci.yml"),
+                text.contains("cron: \"\(sharedNightly)\"")
+            else { continue }
+            let time = nightly(repository: repository)
+            throw SwiftCIError(
+                ".github/workflows/\(name) schedules \(sharedNightly), the time every repository used to share, so their "
+                    + "nightly runs queue together for the same macOS runners: use `\(time.minute) \(time.hour) * * *`"
+            )
+        }
+    }
+
+    public static func workflow(ref: String, repository: String = "") -> String {
         let pin =
             ref.count == 40 && ref.allSatisfy(\.isHexDigit) ? ref : "\(ref)  # pin a commit: a branch moves under you"
+        let time = nightly(repository: repository)
         return """
             name: CI
 
@@ -116,7 +150,7 @@ public enum Scaffold {
               pull_request:
               merge_group:
               schedule:
-                - cron: "17 3 * * *"
+                - cron: "\(time.minute) \(time.hour) * * *"
               workflow_dispatch:
 
             permissions:
@@ -126,8 +160,18 @@ public enum Scaffold {
               ci:
                 uses: g-cqd/swift-ci/.github/workflows/swift-ci.yml@\(pin)
                 permissions:
-                  contents: write # only used to publish a tag
+                  contents: read
+                  actions: write # a save prunes the caches it replaces
                 secrets: inherit
+
+              # A project that releases archives adds, after `ci`:
+              #
+              #   publish:
+              #     needs: ci
+              #     if: ${{ needs.ci.outputs.publish == 'true' && needs.ci.result == 'success' }}
+              #     uses: g-cqd/swift-ci/.github/workflows/publish.yml@<the same commit>
+              #     permissions: { contents: write }
+              #     secrets: inherit
 
             """
     }

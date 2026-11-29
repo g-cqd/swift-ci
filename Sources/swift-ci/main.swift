@@ -26,6 +26,11 @@ let usage = """
                                                run a check (or a command of .ci/action.json)
       swift-ci local [<check>...] [--dry-run]  quality (with the local-only tools) and this machine's debug tests
       swift-ci publish --assets DIR --tag T --repository OWNER/NAME [--dry-run]
+      swift-ci cache prune --prefix P --keep KEY [--stale-days N] [--ref R] [--repository OWNER/NAME]
+                                               delete the caches of the branch whose key starts with P and that KEY
+                                               replaces (same name and manifests, an older commit, or unread for N
+                                               days, 7 by default); needs GITHUB_TOKEN with actions: write, and only
+                                               warns without it
       swift-ci release-note NOTE ASSETS        lint a release note against the .sha256 files in ASSETS, print it filled
       swift-ci version
       swift-ci family graph                    the family under --root (the umbrella): its repositories by pin level
@@ -51,7 +56,8 @@ struct Arguments {
     init(_ arguments: [String]) throws {
         var index = 0
         let valued: Set<String> = [
-            "--root", "--config", "--event", "--ref", "--base", "--github-output", "--tag", "--assets", "--repository"
+            "--root", "--config", "--event", "--ref", "--base", "--github-output", "--tag", "--assets", "--repository",
+            "--prefix", "--keep", "--stale-days"
         ]
         while index < arguments.count {
             let argument = arguments[index]
@@ -126,6 +132,8 @@ func main() throws {
             print(version)
         case "family":
             try runFamily(arguments, root: root)
+        case "cache":
+            try runCache(arguments)
         case "init":
             let configuration = try Configuration.load(root: root, file: configFile)
             let project = try Project.detect(root: root, configuration: configuration, requireSchemes: false)
@@ -138,7 +146,8 @@ func main() throws {
             let files = try Scaffold.files(
                 project: project,
                 schemes: schemes,
-                ref: arguments.options["--ref"] ?? "main"
+                ref: arguments.options["--ref"] ?? "main",
+                repository: root.lastPathComponent
             )
             let (written, kept) = try Scaffold.write(files, root: root)
             for path in written { print("wrote \(path)") }
@@ -161,6 +170,7 @@ func main() throws {
                 .plan(event: Event(trigger: .dispatch, ref: ""), changedFiles: nil)
             try lock.validate()
             try Scaffold.checkBootstrap(root: root)
+            try Scaffold.checkSchedule(root: root, repository: root.lastPathComponent)
             print("ok: \(configFile) and the tool lock are valid (\(project.kind.rawValue))")
         case "dependabot":
             let configuration = try Configuration.load(root: root, file: configFile)
@@ -385,5 +395,37 @@ func runFamily(_ arguments: Arguments, root: URL) throws {
             print(cleaned.isEmpty ? "nothing to clean" : "cleaned: \(cleaned.joined(separator: ", "))")
         default:
             throw SwiftCIError("family has graph, repin and clean, not \(sub)")
+    }
+}
+
+/// `swift-ci cache prune`: the caches a newer one replaced (``CachePrune``). Never fails a job for want of permission.
+func runCache(_ arguments: Arguments) throws {
+    guard arguments.positional.dropFirst().first == "prune" else {
+        throw SwiftCIError("usage: swift-ci cache prune ...")
+    }
+    let environment = ProcessInfo.processInfo.environment
+    let prefix = try arguments.require("--prefix")
+    let keep = try arguments.require("--keep")
+    let staleDays = try arguments.options["--stale-days"]
+        .map { text -> Int in
+            guard let days = Int(text), days >= 0 else {
+                throw SwiftCIError("--stale-days: a number of days, not '\(text)'")
+            }
+            return days
+        }
+    guard let repository = arguments.options["--repository"] ?? environment["GITHUB_REPOSITORY"],
+        let ref = arguments.options["--ref"] ?? environment["GITHUB_REF"],
+        let token = environment["GITHUB_TOKEN"] ?? environment["GH_TOKEN"], !token.isEmpty
+    else {
+        print("::warning::cache prune: no repository, ref or token (GITHUB_TOKEN): nothing pruned")
+        return
+    }
+    do {
+        let deleted = try CachePrune(repository: repository, token: token)
+            .prune(prefix: prefix, keep: keep, ref: ref, staleDays: staleDays ?? 7)
+        let megabytes = deleted.reduce(0) { $0 + $1.bytes } / 1_048_576
+        print("cache prune: deleted \(deleted.count) cache(s) (\(megabytes) MB) that \(keep) replaces")
+    } catch let denied as CachePrune.Denied {
+        print("::warning::cache prune: \(denied)")
     }
 }

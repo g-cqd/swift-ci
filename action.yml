@@ -100,6 +100,16 @@ runs:
       with:
         path: ${{ github.action_path }}/.build
         key: ${{ steps.source.outputs.key }}
+    - name: Cache · Prune Superseded Swift CI
+      if: ${{ steps.cache.outputs.cache-hit != 'true' }}
+      shell: bash
+      continue-on-error: true
+      env:
+        GITHUB_TOKEN: ${{ github.token }}
+        KEY: ${{ steps.source.outputs.key }}
+      # The key is `swift-ci-cli-<os>-<arch>-<hash of the source>`: the caches of the same OS and architecture are the
+      # builds of older sources. Without actions: write this warns and deletes nothing.
+      run: swift-ci cache prune --prefix "${KEY%-*}-" --keep "$KEY" --ref "${GITHUB_REF}"
     - name: Run · ${{ inputs.command }} ${{ inputs.arguments }}
       id: swift-ci
       shell: bash

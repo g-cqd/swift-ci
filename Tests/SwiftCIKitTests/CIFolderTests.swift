@@ -68,6 +68,39 @@ struct ScaffoldTests {
         )
     }
 
+    @Test func `a repository's nightly time comes from its name, off the quarters and between 01 and 05 UTC`() {
+        let names = ["ask", "AemiJSON", "arcleak", "dolly", "swift-ci", "URLBuilder", "HTTP", "CSVCoder"]
+        let times = names.map { Scaffold.nightly(repository: $0) }
+        #expect(
+            times.allSatisfy { $0.minute % 15 != 0 && (1 ... 59).contains($0.minute) && (1 ... 5).contains($0.hour) }
+        )
+        #expect(Scaffold.nightly(repository: "ask") == Scaffold.nightly(repository: "ask"))
+        #expect(Scaffold.nightly(repository: "ask") == Scaffold.nightly(repository: "ASK"))
+        #expect(Set(times.map { "\($0.hour):\($0.minute)" }).count > names.count / 2, "the names spread over the slots")
+        let time = Scaffold.nightly(repository: "ask")
+        let workflow = Scaffold.workflow(ref: "main", repository: "ask")
+        #expect(workflow.contains("- cron: \"\(time.minute) \(time.hour) * * *\""))
+        #expect(!workflow.contains(Scaffold.sharedNightly))
+    }
+
+    @Test func `a workflow that scaffolds no write permission to a library`() {
+        let workflow = Scaffold.workflow(ref: "main", repository: "x")
+        #expect(workflow.contains("actions: write"))
+        #expect(!workflow.contains("contents: write # only used to publish"))
+    }
+
+    @Test func `the shared nightly time is refused, another is not`() throws {
+        let call = "uses: g-cqd/swift-ci/.github/workflows/swift-ci.yml@\(String(repeating: "a", count: 40))\n"
+        let shared = try Sandbox([".github/workflows/ci.yml": "on:\n  schedule:\n    - cron: \"17 3 * * *\"\n" + call])
+        #expect(throws: SwiftCIError.self) { try Scaffold.checkSchedule(root: shared.root, repository: "ask") }
+        let own = try Sandbox([".github/workflows/ci.yml": "on:\n  schedule:\n    - cron: \"41 2 * * *\"\n" + call])
+        try Scaffold.checkSchedule(root: own.root, repository: "ask")
+        // A workflow that does not call swift-ci's own is not this check's.
+        let unrelated = try Sandbox([".github/workflows/nightly.yml": "on:\n  schedule:\n    - cron: \"17 3 * * *\"\n"])
+        try Scaffold.checkSchedule(root: unrelated.root, repository: "ask")
+        try Scaffold.checkSchedule(root: try Sandbox([:]).root, repository: "ask")
+    }
+
     @Test func `an Xcode project gets its schemes and the selected Xcode's toolchain`() throws {
         let xcode = Project(
             kind: .xcodeWorkspace,

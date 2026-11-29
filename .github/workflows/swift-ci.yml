@@ -11,11 +11,17 @@ name: Swift CI
 #   jobs:
 #     ci:
 #       uses: g-cqd/swift-ci/.github/workflows/swift-ci.yml@<commit>
-#       permissions: { contents: write }   # write only for publishing a tag
+#       permissions: { contents: read, actions: write }   # actions: write lets a save prune the caches it replaces
+#       secrets: inherit
+#     publish:                                             # only a project that releases archives
+#       needs: ci
+#       if: ${{ needs.ci.outputs.publish == 'true' && needs.ci.result == 'success' }}
+#       uses: g-cqd/swift-ci/.github/workflows/publish.yml@<commit>
+#       permissions: { contents: write }
 #       secrets: inherit
 #
 #   plan ─┬▶ linux (matrix) ──┐
-#         └▶ macos (matrix) ──┴─▶ publish (tags) ─▶ gate
+#         └▶ macos (matrix) ──┴─▶ gate
 #
 # The plan job runs `swift-ci plan`, which decides from the configuration and the event which checks run where: a
 # change runs quality and the Linux checks and one macOS job; the nightly run (only when a commit landed) and a tag
@@ -48,6 +54,13 @@ on:
       timeout-minutes:
         type: number
         default: 60
+    outputs:
+      publish:
+        description: >-
+          Whether this run releases a tag (a pushed version tag, with archives to publish). A caller that publishes runs
+          the `publish.yml` workflow when this is "true" and the checks passed; a library that publishes nothing never
+          needs `contents: write`.
+        value: ${{ jobs.plan.outputs.publish }}
     secrets:
       DEVELOPER_ID_P12:
         description: Base64-encoded Developer ID Application .p12 certificate for macOS release signing.
@@ -127,6 +140,9 @@ jobs:
 
   linux:
     needs: plan
+    permissions:
+      contents: read
+      actions: write # `swift-ci cache prune` deletes the caches a save replaces
     if: ${{ needs.plan.outputs.has-linux == 'true' }}
     name: ${{ matrix.title }}
     # An advisory toolchain's leg reports its failure without failing the job, the release or the gate.
@@ -185,6 +201,12 @@ jobs:
             ${{ inputs.package-path == '.' && '.build' || format('{0}/.build', inputs.package-path) }}
             !.build/swift-ci-src
           key: ${{ steps.key.outputs.key }}
+      - name: Cache · Prune Superseded
+        if: ${{ success() && steps.cache.outputs.cache-hit != 'true' && github.ref == format('refs/heads/{0}', github.event.repository.default_branch) }}
+        continue-on-error: true
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: swift-ci cache prune --prefix "${{ matrix.cache }}-" --keep "${{ steps.key.outputs.key }}"
       - name: Artifacts · Upload Archives
         if: ${{ matrix.archives }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -196,6 +218,9 @@ jobs:
 
   macos:
     needs: plan
+    permissions:
+      contents: read
+      actions: write # `swift-ci cache prune` deletes the caches a save replaces
     if: ${{ needs.plan.outputs.has-macos == 'true' }}
     name: ${{ matrix.title }}
     # An advisory toolchain's leg reports its failure without failing the job, the release or the gate.
@@ -308,6 +333,12 @@ jobs:
             ${{ inputs.package-path == '.' && '.build' || format('{0}/.build', inputs.package-path) }}
             !.build/swift-ci-src
           key: ${{ steps.key.outputs.key }}
+      - name: Cache · Prune Superseded
+        if: ${{ success() && steps.cache.outputs.cache-hit != 'true' && github.ref == format('refs/heads/{0}', github.event.repository.default_branch) }}
+        continue-on-error: true
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: swift-ci cache prune --prefix "${{ matrix.cache }}-" --keep "${{ steps.key.outputs.key }}"
       - name: Artifacts · Upload Archives
         if: ${{ matrix.archives }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -354,52 +385,11 @@ jobs:
           config: ${{ inputs.config }}
           working-directory: ${{ inputs.package-path }}
 
-  publish:
-    name: Release
-    needs: [plan, linux, macos]
-    # Every archive job passed (a project may archive on one OS only, so a skipped one is fine).
-    if: ${{ !cancelled() && needs.plan.outputs.publish == 'true' && !contains(needs.*.result, 'failure') }}
-    runs-on: ${{ fromJSON(inputs.plan-runner) }}
-    container: ${{ inputs.plan-image }}
-    timeout-minutes: 15
-    permissions:
-      contents: write
-    steps:
-      - name: Setup · Check Out Sources
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with: { persist-credentials: false }
-      - name: Setup · Check Out Swift CI
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          repository: ${{ job.workflow_repository }}
-          ref: ${{ job.workflow_sha }}
-          path: .build/swift-ci-src
-          persist-credentials: false
-      - name: Artifacts · Download Archives
-        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with:
-          pattern: swift-ci-${{ needs.plan.outputs.scope }}archive-*
-          merge-multiple: true
-          # Inside the package, and named relative to it below: in a container job `github.workspace` is the host's
-          # path (/home/runner/work/...), which the container does not have.
-          path: ${{ inputs.package-path }}/.build/swift-ci/assets
-      - name: Setup · Install Release Tools
-        run: apt-get update -qq && apt-get install -y -qq --no-install-recommends gh zip > /dev/null
-      - name: Publish ${{ github.ref_name }}
-        uses: ./.build/swift-ci-src
-        env:
-          GH_TOKEN: ${{ github.token }}
-        with:
-          command: publish
-          arguments: --assets .build/swift-ci/assets --repository ${{ github.repository }}
-          config: ${{ inputs.config }}
-          working-directory: ${{ inputs.package-path }}
-
   gate:
     name: Gate
     # The one check a branch rule requires. Skipped jobs pass (nothing to check, or not a tag); failed or cancelled
     # ones do not. An advisory leg continues on error, so its failure does not reach here.
-    needs: [plan, linux, macos, advisories, publish]
+    needs: [plan, linux, macos, advisories]
     if: ${{ always() }}
     runs-on: ${{ fromJSON(inputs.plan-runner) }}
     timeout-minutes: 2

@@ -16,14 +16,26 @@ on:
   push: { branches: [main], tags: ["v*"] }
   pull_request:
   merge_group:
-  schedule: [{ cron: "17 3 * * *" }]
+  schedule: [{ cron: "<minute> <hour> * * *" }]   # `init` derives it from the repository's name
   workflow_dispatch:
 jobs:
   ci:
     uses: g-cqd/swift-ci/.github/workflows/swift-ci.yml@<commit>
-    permissions: { contents: write }   # write is used only to publish a tag
+    permissions: { contents: read, actions: write }   # actions: write lets a save prune the caches it replaces
+    secrets: inherit
+  publish:                                            # only a project that releases archives
+    needs: ci
+    if: ${{ needs.ci.outputs.publish == 'true' && needs.ci.result == 'success' }}
+    uses: g-cqd/swift-ci/.github/workflows/publish.yml@<commit>
+    permissions: { contents: write }
     secrets: inherit
 ```
+
+The release is its own workflow so that a library that publishes nothing never holds `contents: write`.
+
+Every repository used to schedule `17 3 * * *`, and the nightly runs that had something to check waited hours for the same
+few macOS runners. `swift-ci init` now takes an hour from 01 to 05 UTC and a minute off the quarters from a hash of the
+repository's name, and `swift-ci validate` refuses the shared time.
 
 An empty `.ci/action.json` (or none) is a working configuration for a Swift package.
 
@@ -398,6 +410,13 @@ refreshes the immutable cache; restores prefer a matching manifest/configuration
 before falling back to the same check/toolchain. Failed builds do not replace the
 last successful tree. This avoids freezing the build tree at the first commit
 that used a given manifest.
+
+A key never matches twice, so each save would leave the previous commit's copy behind and a repository would fill its
+10 GB with them (GitHub then evicts the least recently used entry, which another job may need). After a save, the job
+runs `swift-ci cache prune`: it deletes the default branch's entries of the same name and manifests (older commits) and
+those nothing has read for seven days, and keeps entries of other manifests that were read lately, since a repository
+may hold several packages sharing a cache name. The caller grants `actions: write` for it; without that permission the
+job warns and deletes nothing. The CLI's own cache is pruned the same way.
 
 A checkout gives every file a new time, which would make a restored build compile everything again. `swift-ci run`
 keeps, inside `.build`, the time of each tracked file by the git object of its content (`.build/swift-ci/source-times.tsv`),

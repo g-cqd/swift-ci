@@ -1,0 +1,87 @@
+name: Swift CI · Publish
+
+# Releases a tag: downloads the archives the checks of the same run uploaded and publishes them (`swift-ci publish`).
+# Apart from swift-ci.yml so that a library that publishes nothing never holds `contents: write`; a caller that releases
+# adds a job after its `ci` job:
+#
+#   publish:
+#     needs: ci
+#     if: ${{ needs.ci.outputs.publish == 'true' && needs.ci.result == 'success' }}
+#     uses: g-cqd/swift-ci/.github/workflows/publish.yml@<commit>
+#     permissions: { contents: write }
+#     secrets: inherit
+
+on:
+  workflow_call:
+    inputs:
+      package-path:
+        description: The package's directory, relative to the repository root (as for swift-ci.yml).
+        type: string
+        default: "."
+      config:
+        description: The configuration file, relative to the package's directory.
+        type: string
+        default: .ci/action.json
+      plan-runner:
+        description: Runner labels (JSON) of the job.
+        type: string
+        default: '["ubuntu-latest"]'
+      plan-image:
+        description: The image the job runs in (it builds the CLI).
+        type: string
+        default: swift:6.4.1-noble
+
+permissions:
+  contents: read
+
+# A release is never cancelled by a newer push.
+concurrency:
+  group: swift-ci-publish-${{ github.ref }}-${{ inputs.package-path }}
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    name: Release
+    runs-on: ${{ fromJSON(inputs.plan-runner) }}
+    container: ${{ inputs.plan-image }}
+    timeout-minutes: 15
+    permissions:
+      contents: write
+    steps:
+      # Artifact names of this package's run: none for the root package, `<path>-` for one in a directory.
+      - name: Setup · Name Artifacts
+        id: scope
+        env:
+          PACKAGE_PATH: ${{ inputs.package-path }}
+        run: |
+          if [ "$PACKAGE_PATH" = . ]; then scope=""; else scope="$(printf '%s' "$PACKAGE_PATH" | tr -c 'A-Za-z0-9._-' '-')-"; fi
+          echo "scope=$scope" >> "$GITHUB_OUTPUT"
+      - name: Setup · Check Out Sources
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - name: Setup · Check Out Swift CI
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: ${{ job.workflow_repository }}
+          ref: ${{ job.workflow_sha }}
+          path: .build/swift-ci-src
+          persist-credentials: false
+      - name: Artifacts · Download Archives
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: swift-ci-${{ steps.scope.outputs.scope }}archive-*
+          merge-multiple: true
+          # Inside the package, and named relative to it below: in a container job `github.workspace` is the host's
+          # path (/home/runner/work/...), which the container does not have.
+          path: ${{ inputs.package-path }}/.build/swift-ci/assets
+      - name: Setup · Install Release Tools
+        run: apt-get update -qq && apt-get install -y -qq --no-install-recommends gh zip > /dev/null
+      - name: Publish ${{ github.ref_name }}
+        uses: ./.build/swift-ci-src
+        env:
+          GH_TOKEN: ${{ github.token }}
+        with:
+          command: publish
+          arguments: --assets .build/swift-ci/assets --repository ${{ github.repository }}
+          config: ${{ inputs.config }}
+          working-directory: ${{ inputs.package-path }}

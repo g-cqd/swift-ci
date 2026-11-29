@@ -135,6 +135,15 @@ public struct Executor {
                 if dryRun { return print("dependabot: check \(top.appendingPathComponent(Dependabot.path).path)") }
                 if let drift = dependabot.drift(top: top) { throw SwiftCIError("dependabot: \(drift)") }
                 print("dependabot: \(Dependabot.path) is up to date")
+            case .licenses(let disclosure):
+                if dryRun { return print("licenses: check \(Licenses.path)") }
+                if !Licenses.checkedOut(root: root) { try Shell.run(["swift", "package", "resolve"], directory: root) }
+                let entries = try Licenses.inventory(root: root, overrides: disclosure.overrides)
+                let rendered = Licenses.render(entries, package: Licenses.packageName(root: root))
+                if let drift = Licenses.drift(root: root, rendered: rendered, entries: entries) {
+                    throw SwiftCIError("licenses: \(drift)")
+                }
+                print("licenses: \(Licenses.path) lists the \(entries.count) resolved packages")
             case .discipline(let discipline):
                 if dryRun { return print("discipline: \(discipline.shipped.joined(separator: " "))") }
                 try check(discipline)

@@ -34,10 +34,15 @@ public enum SBOM {
                 let type = "vcs"
                 let url: String
             }
+            struct License: Encodable {
+                /// CycloneDX: `{"expression": "<SPDX>"}`.
+                let expression: String
+            }
             let type = "library"
             let name: String
             let version: String
             let purl: String
+            let licenses: [License]?
             let externalReferences: [ExternalRef]
         }
         let bomFormat = "CycloneDX"
@@ -51,7 +56,8 @@ public enum SBOM {
     public static func generate(
         name: String,
         version: String,
-        packageResolved: URL
+        packageResolved: URL,
+        licenses: [String: String] = [:]
     ) throws -> Data {
         var components: [Document.Component] = []
         if FileManager.default.fileExists(atPath: packageResolved.path) {
@@ -66,6 +72,7 @@ public enum SBOM {
                         name: pin.identity,
                         version: ver,
                         purl: purl,
+                        licenses: licenses[pin.identity].map { [.init(expression: $0)] },
                         externalReferences: [.init(url: pin.location)]
                     )
                 }

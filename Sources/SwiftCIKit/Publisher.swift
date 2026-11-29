@@ -47,10 +47,19 @@ public struct Publisher {
         let primaryName = release.executables.first ?? root.lastPathComponent
         let sbomName = "\(primaryName)-\(sbomVersion).sbom.cdx.json"
         let sbomURL = assets.appendingPathComponent(sbomName)
+        // The licenses of the disclosure (``Licenses``), read from the checkouts when there are any.
+        var licenses: [String: String] = [:]
+        if Licenses.checkedOut(root: root) || (try? Shell.run(["swift", "package", "resolve"], directory: root)) != nil
+        {
+            for entry in (try? Licenses.inventory(root: root)) ?? [] where entry.license != "NOASSERTION" {
+                licenses[entry.identity] = entry.license
+            }
+        }
         let sbomData = try SBOM.generate(
             name: primaryName,
             version: sbomVersion,
-            packageResolved: root.appendingPathComponent("Package.resolved")
+            packageResolved: root.appendingPathComponent("Package.resolved"),
+            licenses: licenses
         )
         try sbomData.write(to: sbomURL, options: .atomic)
         let sbomDigest = try Shell.sha256(of: sbomURL)

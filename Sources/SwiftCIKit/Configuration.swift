@@ -30,6 +30,8 @@ public struct Configuration: Codable, Sendable, Equatable {
     public var commands: [Command] = []
     /// `.github/dependabot.yml`, written and checked by swift-ci (``Dependabot``).
     public var dependabot = Dependabot()
+    /// `THIRD_PARTY_LICENSES.md`, rendered and checked by swift-ci (``Licenses``).
+    public var licenses = LicenseDisclosure()
     /// Skip a scheduled run when the newest commit is older than this many hours; nil disables the idle skip.
     /// Match a weekly cron with 168 rather than the default daily window of 24.
     public var scheduledMaxCommitAgeHours: Double? = 24
@@ -454,7 +456,8 @@ enum Defaults {
 enum StrictKeys {
     /// Maps whose keys are the user's.
     static let freeKeys: Set<String> = [
-        "checks", "swift.environment", "swift.linuxImages", "swift.sanitizerSkips", "swift.testSkips"
+        "checks", "swift.environment", "swift.linuxImages", "swift.sanitizerSkips", "swift.testSkips",
+        "licenses.overrides"
     ]
 
     static func check(_ value: Any, against sample: Any, path: String, file: String) throws {

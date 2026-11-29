@@ -9,6 +9,8 @@ let usage = """
       swift-ci baseline                        accept the analyzers' current findings (.ci/baselines/<tool>.json)
       swift-ci detect                          what the project is, as swift-ci reads it
       swift-ci validate                        check .ci/action.json and the tool lock
+      swift-ci licenses [--write]              THIRD_PARTY_LICENSES.md: every resolved package, its pin and the license
+                                           its license file states (the quality check fails when the file differs)
       swift-ci dependabot [--write]            the repository's .github/dependabot.yml, from its manifests and
                                                workflows (the quality check fails when the file differs)
       swift-ci run advisories                  every pinned version of every Package.resolved against the published
@@ -180,6 +182,18 @@ func main() throws {
             )
             try contents.write(to: url, atomically: true, encoding: .utf8)
             print("wrote \(Dependabot.path)")
+        case "licenses":
+            let configuration = try Configuration.load(root: root, file: configFile)
+            if !Licenses.checkedOut(root: root) { try Shell.run(["swift", "package", "resolve"], directory: root) }
+            let entries = try Licenses.inventory(root: root, overrides: configuration.licenses.overrides)
+            let rendered = Licenses.render(entries, package: Licenses.packageName(root: root))
+            guard arguments.flags.contains("--write") else { return print(rendered, terminator: "") }
+            try rendered.write(to: root.appendingPathComponent(Licenses.path), atomically: true, encoding: .utf8)
+            let unknown = entries.filter { $0.license == "NOASSERTION" }.map(\.identity)
+            print(
+                "wrote \(Licenses.path)"
+                    + (unknown.isEmpty ? "" : "; no license read for \(unknown.joined(separator: ", "))")
+            )
         case "bootstrap":
             try Scaffold.writeBootstrap(root: root)
             print("wrote \(Scaffold.bootstrapPath)")

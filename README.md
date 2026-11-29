@@ -95,6 +95,11 @@ package manifest (but fixtures) and of the actions of every workflow and composi
 the file differs from what it would write, so a manifest or an action added later is never left out. The `dependabot`
 key changes what it writes; `"enabled": false` leaves a hand-written file alone.
 
+`swift-ci licenses --write` writes `THIRD_PARTY_LICENSES.md`: every package `Package.resolved` pins, its version and
+revision, whether `Package.swift` names it, and the license its own license file states (read from the checkout, never
+assumed). With `"licenses": {"enabled": true}` the quality check fails when the file differs, or when a license cannot
+be read: state that one under `licenses.overrides`. Release SBOMs carry the same licenses.
+
 The `advisories` check (`swift-ci run advisories`, the **Security · Advisories** job) looks every pinned version of every
 `Package.resolved` up in the published advisories of the dependency's own repository and in GitHub's advisory database,
 and fails when one holds it. Both are needed: a maintainer's advisory reaches the database only once GitHub reviews it,
@@ -207,6 +212,10 @@ Every key is optional; an unknown key is an error naming its path, so a typo can
     "exclude": ["**/Fixtures/**", ".build/**"],   // package manifests left out (globs on their paths)
     "day": "monday",                   // the weekday of the weekly, grouped updates
     "cooldownDays": 7                  // a release waits this long before it is proposed (0: at once)
+  },
+  "licenses": {                        // THIRD_PARTY_LICENSES.md, written by `swift-ci licenses --write`
+    "enabled": true,                   // the quality check compares it (default: false)
+    "overrides": { "swift-lmdb": "OLDAP-2.8" }   // SPDX for a package whose license file is not recognized
   }
 }
 ```

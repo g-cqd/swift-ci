@@ -53,6 +53,14 @@ public enum Licenses {
         return last.hasSuffix(".git") ? String(last.dropLast(4)) : last
     }
 
+    /// The resolved packages' disclosure and its text: `root`'s packages resolved first when they are not checked out.
+    public static func disclosure(root: URL, overrides: [String: String]) throws -> (entries: [Entry], rendered: String)
+    {
+        if !checkedOut(root: root) { try Shell.run(["swift", "package", "resolve"], directory: root) }
+        let entries = try inventory(root: root, overrides: overrides)
+        return (entries, render(entries, package: packageName(root: root)))
+    }
+
     /// The inventory of the package at `root`, its checkouts under `checkouts` (`.build/checkouts` by default).
     /// `overrides` (identity → SPDX) state a license the file does not make readable.
     public static func inventory(

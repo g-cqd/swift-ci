@@ -137,9 +137,7 @@ public struct Executor {
                 print("dependabot: \(Dependabot.path) is up to date")
             case .licenses(let disclosure):
                 if dryRun { return print("licenses: check \(Licenses.path)") }
-                if !Licenses.checkedOut(root: root) { try Shell.run(["swift", "package", "resolve"], directory: root) }
-                let entries = try Licenses.inventory(root: root, overrides: disclosure.overrides)
-                let rendered = Licenses.render(entries, package: Licenses.packageName(root: root))
+                let (entries, rendered) = try Licenses.disclosure(root: root, overrides: disclosure.overrides)
                 if let drift = Licenses.drift(root: root, rendered: rendered, entries: entries) {
                     throw SwiftCIError("licenses: \(drift)")
                 }

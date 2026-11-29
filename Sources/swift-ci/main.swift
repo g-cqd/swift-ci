@@ -213,9 +213,7 @@ func main() throws {
             print("options: the \(help.count) options of \(tool) are documented, and only those")
         case "licenses":
             let configuration = try Configuration.load(root: root, file: configFile)
-            if !Licenses.checkedOut(root: root) { try Shell.run(["swift", "package", "resolve"], directory: root) }
-            let entries = try Licenses.inventory(root: root, overrides: configuration.licenses.overrides)
-            let rendered = Licenses.render(entries, package: Licenses.packageName(root: root))
+            let (entries, rendered) = try Licenses.disclosure(root: root, overrides: configuration.licenses.overrides)
             guard arguments.flags.contains("--write") else { return print(rendered, terminator: "") }
             try rendered.write(to: root.appendingPathComponent(Licenses.path), atomically: true, encoding: .utf8)
             let unknown = entries.filter { $0.license == "NOASSERTION" }.map(\.identity)

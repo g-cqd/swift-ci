@@ -216,30 +216,18 @@ public struct StepPlanner: Sendable {
             case CheckID.linuxDebug: return package(.debug)
             case CheckID.linuxRelease: return package(.release)
             case CheckID.linuxAddress:
-                return [
-                    .file(
-                        path: Paths.leakSuppressions,
-                        contents: leakSuppressions
-                            + configuration.swift.linuxLeakSuppressions.map { "leak:\($0)\n" }.joined()
-                    )
-                ]
-                    + package(
-                        .sanitizer("address"),
-                        extraEnvironment: ["LSAN_OPTIONS": "suppressions=\(absolute(Paths.leakSuppressions))"]
-                    )
+                return sanitized(
+                    "address",
+                    environment: "LSAN_OPTIONS",
+                    file: (Paths.leakSuppressions, leakSuppressions, configuration.swift.linuxLeakSuppressions, "leak")
+                )
             case CheckID.linuxThread:
-                return [
-                    .file(
-                        path: Paths.raceSuppressions,
-                        contents: raceSuppressions
-                            + configuration.swift.linuxRaceSuppressions.map { "race:\($0)\n" }.joined()
-                    )
-                ]
-                    + package(
-                        .sanitizer("thread"),
-                        extraEnvironment: ["TSAN_OPTIONS": "suppressions=\(absolute(Paths.raceSuppressions))"],
-                        disableASLR: true
-                    )
+                return sanitized(
+                    "thread",
+                    environment: "TSAN_OPTIONS",
+                    file: (Paths.raceSuppressions, raceSuppressions, configuration.swift.linuxRaceSuppressions, "race"),
+                    disableASLR: true
+                )
             case CheckID.consumer: return package(.debug, environment: [:])
             case CheckID.macOSDebug: return project.isXcode ? try xcode(.debug) : package(.debug, coverage: true)
             case CheckID.macOSRelease: return project.isXcode ? try xcode(.release) : package(.release)
@@ -542,5 +530,24 @@ public struct StepPlanner: Sendable {
             }
         }
         return steps
+    }
+}
+
+extension StepPlanner {
+    /// A Linux sanitizer's run: its suppressions file (swift-ci's `defaults`, then the project's `symbols` as `kind:symbol`
+    /// lines), then the tests with the sanitizer's `environment` variable pointing at it.
+    func sanitized(
+        _ sanitizer: String,
+        environment: String,
+        file: (path: String, defaults: String, symbols: [String], kind: String),
+        disableASLR: Bool = false
+    ) -> [Step] {
+        let contents = file.defaults + file.symbols.map { "\(file.kind):\($0)\n" }.joined()
+        return [.file(path: file.path, contents: contents)]
+            + package(
+                .sanitizer(sanitizer),
+                extraEnvironment: [environment: "suppressions=\(absolute(file.path))"],
+                disableASLR: disableASLR
+            )
     }
 }

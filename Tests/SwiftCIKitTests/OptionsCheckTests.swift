@@ -35,12 +35,12 @@ struct OptionsCheckTests {
                     "guide.md",
                     "Run `tool analyze --format json`; `swift build --scratch-path x` is another tool's.\n```sh\ntool rules --verbose\n```\nProse --mentioned."
                 ),
-                ("options.md", "| `--listed` | a row |")
+                ("options.md", "| `--listed` | a row |\nUse `git diff --name-only` first.")
             ],
             tool: "tool"
         )
         #expect(docs.given == ["--format", "--verbose", "--listed"])
-        #expect(docs.mentioned == ["--format", "--scratch-path", "--verbose", "--mentioned", "--listed"])
+        #expect(docs.mentioned == ["--format", "--scratch-path", "--verbose", "--mentioned", "--listed", "--name-only"])
         let problems = OptionsCheck.problems(
             help: ["--format", "--quiet"],
             mentioned: docs.mentioned,

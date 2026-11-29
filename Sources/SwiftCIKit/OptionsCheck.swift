@@ -4,7 +4,7 @@ internal import Foundation
 ///
 /// Every option a command's help lists must be mentioned somewhere in the documentation; every option the
 /// documentation gives the tool must exist. An option counts as given to the tool when it is written on a code line or
-/// in a code span that starts with the tool's name (`arcleak analyze --strict`), or anywhere in a file named
+/// in a code span that starts with the tool's name (`arcleak analyze --strict`), or heading a table row of a file named
 /// `options.md`. Options of other programs quoted elsewhere (`swift build --scratch-path`) are not the tool's.
 public enum OptionsCheck {
     /// The options and subcommands of one help page (swift-argument-parser's layout: `OPTIONS:` and `SUBCOMMANDS:`).
@@ -68,9 +68,9 @@ public enum OptionsCheck {
                     continue
                 }
                 mentioned.formUnion(longOptions(in: line))
-                if whole {
-                    given.formUnion(longOptions(in: line))
-                    continue
+                // In options.md, an option heading a table row is the tool's (`| `--strict` | …`).
+                if whole, let row = line.firstMatch(of: /^\|\s*`(--[a-z][a-z0-9-]*)/) {
+                    given.insert(String(row.output.1))
                 }
                 let code: [Substring] =
                     fenced

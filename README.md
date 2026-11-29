@@ -102,7 +102,7 @@ be read: state that one under `licenses.overrides`. Release SBOMs carry the same
 
 `swift-ci options <binary> <docs>...` runs a tool's `--help` and every subcommand's, and fails when an option it lists
 is not mentioned in the documentation, or when the documentation gives the tool an option it does not have (on a code
-line or in a code span starting with the tool's name, or anywhere in an `options.md`). Run it as a command after a build:
+line or in a code span starting with the tool's name, or heading a table row of an `options.md`). Run it as a command after a build:
 `{"id": "doc-options", "run": "swift build --product tool && .ci/swift-ci options \"$(swift build --show-bin-path)/tool\" README.md docs"}`.
 
 The `advisories` check (`swift-ci run advisories`, the **Security · Advisories** job) looks every pinned version of every

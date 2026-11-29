@@ -366,6 +366,37 @@ struct LinuxLeakSuppressionTests {
     }
 }
 
+struct LinuxRaceSuppressionTests {
+    @Test func `a symbol shown to be a Mutex blind spot is added to the sanitizer's defaults, the rest still reported`()
+        throws
+    {
+        let config = try configuration(#"{"swift":{"linuxRaceSuppressions":["AemiJSONRPC17JSONRPCConnection"]}}"#)
+        let planner = StepPlanner(configuration: config, project: package, lock: .builtIn)
+        guard case .file(_, let contents) = try planner.steps(for: CheckID.linuxThread).first else {
+            Issue.record("missing suppressions file")
+            return
+        }
+        #expect(contents == raceSuppressions + "race:AemiJSONRPC17JSONRPCConnection\n")
+        #expect(contents.contains("race:AemiKernel14ByteBufferPool\n"))
+        #expect(!commandLines(try planner.steps(for: CheckID.macOSThread)).joined().contains("TSAN_OPTIONS"))
+    }
+
+    @Test func `with none configured the defaults are written as they are`() throws {
+        let planner = StepPlanner(configuration: try configuration("{}"), project: package, lock: .builtIn)
+        guard case .file(_, let contents) = try planner.steps(for: CheckID.linuxThread).first else {
+            Issue.record("missing suppressions file")
+            return
+        }
+        #expect(contents == raceSuppressions)
+    }
+
+    @Test(arguments: ["*", "", "symbol\nrace:*", "race:symbol", "symbol/path"])
+    func `only symbols are accepted not suppression file syntax`(_ symbol: String) throws {
+        let data = try JSONSerialization.data(withJSONObject: ["swift": ["linuxRaceSuppressions": [symbol]]])
+        #expect { try Configuration.decode(data) } throws: { "\($0)".contains("swift.linuxRaceSuppressions") }
+    }
+}
+
 struct ActionFailureLogTests {
     @Test func `the macOS action prints a failing command log even under the runner errexit shell`() throws {
         let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()

@@ -407,7 +407,14 @@ The Linux ThreadSanitizer run suppresses one report, `race:AemiKernel14ByteBuffe
 `Synchronization.Mutex`, which ThreadSanitizer (Swift 6.4.1, Linux) does not model, so it reports every access to the
 guarded value as a Swift access race. A program of a few lines with a `Mutex`-guarded array and eight threads reproduces it,
 and it makes any command-line run that encodes JSON on two threads exit 66 under the sanitizer, with its tests failing on
-the exit code. A race anywhere else is still reported.
+the exit code. A race anywhere else is still reported. It suppresses swift-subprocess's for the same reason: its I/O
+registrations and process monitor live in `Mutex`es (`race:Subprocess7AsyncIO`, `race:Subprocess12Registration`,
+`race:Subprocess37_unregisterProcessDescriptorAndNotify`).
+
+`swift.linuxRaceSuppressions` adds stack **symbols** to that list, not wildcards or suppression-file syntax, for a
+project's own types whose shared state lives in a `Mutex` and whose reports show both accesses inside it: the sanitizer's
+blind spot, never a race in the project's code. Name the type as narrowly as the reports allow, and say in the consuming
+repository which `Mutex` it is. They apply only to the Linux ThreadSanitizer run.
 
 Linux executable archives link with an `$ORIGIN` runtime search path so their
 bundled Swift libraries are discoverable after extraction. The root-action CI

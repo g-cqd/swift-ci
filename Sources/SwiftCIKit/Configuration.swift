@@ -90,6 +90,9 @@ public struct Configuration: Codable, Sendable, Equatable {
         public var testSkips: [String: [String]] = [:]
         /// Extra Linux LeakSanitizer stack symbols, only for independently reproduced dependency/runtime leaks.
         public var linuxLeakSuppressions: [String] = []
+        /// Extra Linux ThreadSanitizer stack symbols, only for reports shown to be the sanitizer's own blind spot (an access
+        /// inside a `Synchronization.Mutex`, which it does not model on Linux), never for a race in the project's code.
+        public var linuxRaceSuppressions: [String] = []
 
         public init() {}
 
@@ -334,11 +337,18 @@ extension Configuration {
             if let age = configuration.scheduledMaxCommitAgeHours, age < 0 {
                 throw SwiftCIError("\(file): scheduledMaxCommitAgeHours must be nonnegative or null")
             }
-            for symbol in configuration.swift.linuxLeakSuppressions {
-                guard !symbol.isEmpty, symbol.allSatisfy({ $0.isLetter || $0.isNumber || "_.$".contains($0) }) else {
-                    throw SwiftCIError(
-                        "\(file): swift.linuxLeakSuppressions requires a symbol, not a wildcard or suppression file syntax"
-                    )
+            let suppressions = [
+                ("linuxLeakSuppressions", configuration.swift.linuxLeakSuppressions),
+                ("linuxRaceSuppressions", configuration.swift.linuxRaceSuppressions)
+            ]
+            for (key, symbols) in suppressions {
+                for symbol in symbols {
+                    guard !symbol.isEmpty, symbol.allSatisfy({ $0.isLetter || $0.isNumber || "_.$".contains($0) })
+                    else {
+                        throw SwiftCIError(
+                            "\(file): swift.\(key) requires a symbol, not a wildcard or suppression file syntax"
+                        )
+                    }
                 }
             }
             for sanitizer in configuration.swift.sanitizerSkips.keys where !["address", "thread"].contains(sanitizer) {

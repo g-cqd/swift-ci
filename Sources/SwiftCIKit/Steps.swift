@@ -113,9 +113,17 @@ public let leakSuppressions = """
 /// aemi's `ByteBufferPool` is such a pool, used by every encoder of AemiJSON, so any program that encodes on two threads
 /// reports it, and a test that runs the program fails with the sanitizer's exit code (66). The pattern is the pool's
 /// name, so a race anywhere else is still reported.
+///
+/// swift-subprocess keeps its I/O registrations and its process monitor's state in `Mutex`es too (`_registration`,
+/// `_processMonitorState`), so every program that runs a child process on two tasks reports them; the patterns name the
+/// functions that take those locks, nothing else of the package.
 public let raceSuppressions = """
     # swift-ci: aemi's ByteBufferPool keeps its buffers in a Synchronization.Mutex, which ThreadSanitizer does not model.
     race:AemiKernel14ByteBufferPool
+    # swift-ci: swift-subprocess keeps its I/O registrations and its process monitor in Synchronization.Mutexes.
+    race:Subprocess7AsyncIO
+    race:Subprocess12Registration
+    race:Subprocess37_unregisterProcessDescriptorAndNotify
 
     """
 
@@ -220,7 +228,13 @@ public struct StepPlanner: Sendable {
                         extraEnvironment: ["LSAN_OPTIONS": "suppressions=\(absolute(Paths.leakSuppressions))"]
                     )
             case CheckID.linuxThread:
-                return [.file(path: Paths.raceSuppressions, contents: raceSuppressions)]
+                return [
+                    .file(
+                        path: Paths.raceSuppressions,
+                        contents: raceSuppressions
+                            + configuration.swift.linuxRaceSuppressions.map { "race:\($0)\n" }.joined()
+                    )
+                ]
                     + package(
                         .sanitizer("thread"),
                         extraEnvironment: ["TSAN_OPTIONS": "suppressions=\(absolute(Paths.raceSuppressions))"],

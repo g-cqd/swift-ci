@@ -176,16 +176,16 @@ public struct ToolLock: Codable, Sendable, Equatable {
         return ToolLock(tools: [
             gcqd(
                 "arcleak",
-                "0.18.0",
-                mac: "e30e113b3c510866a6f724339abc5f509510962ce572a4ce35a0206c0d06e208",
-                linux: "c7001b941149ec3b8af7dcfd5367c214807375da971cf8ba27dad6df190125b0"
+                "0.18.1",
+                mac: "4816fb8db1b7dc2b19f1a2237926fc5272af141db647eccf74d67a06342d6635",
+                linux: "36ed287a58970f9f98e54e50973bb4d3d850eac3bf99d9343d58a5baaecf8b6a"
             ),
             // arcleak's obligation checks (formerly fcheck 0.4): the same archive, `arcleak obligations`.
             gcqd(
                 "arcleak",
-                "0.18.0",
-                mac: "e30e113b3c510866a6f724339abc5f509510962ce572a4ce35a0206c0d06e208",
-                linux: "c7001b941149ec3b8af7dcfd5367c214807375da971cf8ba27dad6df190125b0",
+                "0.18.1",
+                mac: "4816fb8db1b7dc2b19f1a2237926fc5272af141db647eccf74d67a06342d6635",
+                linux: "36ed287a58970f9f98e54e50973bb4d3d850eac3bf99d9343d58a5baaecf8b6a",
                 command: "obligations",
                 as: "arcleak-obligations"
             ),

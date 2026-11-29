@@ -220,7 +220,7 @@ struct StepsTests {
             ]
         )
         let obligations = try ToolLock.builtIn.tool(named: "arcleak-obligations")
-        #expect(obligations.binaryPath(for: .macOSArm64) == "arcleak-0.18.0-macos-arm64/arcleak")
+        #expect(obligations.binaryPath(for: .macOSArm64) == "arcleak-0.18.1-macos-arm64/arcleak")
         #expect(
             try obligations.archive(for: .linuxX86_64)
                 == ToolLock.builtIn.tool(named: "arcleak").archive(for: .linuxX86_64)

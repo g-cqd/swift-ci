@@ -134,7 +134,7 @@ Checked from each repository's `origin/main`, not local trees:
 
 - All eleven callers pin `09fd96d`, with the same triggers (push, pull request, merge queue, schedule, dispatch),
   a `Checks` caller job and validated `.ci/action.json`. Tools and litmus also run on `v*` tags; libraries do not
-  publish. Schedules: 03:17 daily (Protobuf Mondays only, with a 168-hour idle window); swift-ci and litmus 03:41.
+  publish. Schedules: each repository has a nightly slot of its own, nine minutes from the next one's, between 01:07 and 05:46 UTC (Protobuf Mondays only, with a 168-hour idle window).
 - Every repository carries the same executable `.ci/swift-ci` (byte-identical; `validate` and `plan` refuse a
   stale or edited one). It builds the pinned swift-ci once and runs it, so hooks, local runs and CI share one tool
   lock. Verified end to end: a cold cache fetched and built `09fd96d` from GitHub; all eleven validate through it.

@@ -26,9 +26,10 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ inputs.tag || github.ref_name }}
+          REPO: ${{ github.repository }}
         run: |
           mkdir -p dist
-          gh release download "$TAG" --repo "${{ github.repository }}" \
+          gh release download "$TAG" --repo "$REPO" \
             --pattern "*.tar.gz" --pattern "*.zip" --pattern "*.sbom.cdx.json" --dir dist
           ls -la dist
       - name: Attest · Build Provenance

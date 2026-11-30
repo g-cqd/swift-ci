@@ -61,14 +61,25 @@ extension FamilyRepin {
 
     /// Each tracked `Package.resolved` of `member` resolved again at the new pins.
     func resolveLocks(_ tree: URL, member: Family.Member) throws {
+        let sharedCache = cachePath ?? Self.sharedRepositoryCache(of: family.root)
         for manifest in member.manifests {
             let directory = tree.appendingPathComponent(manifest).deletingLastPathComponent()
             guard FileManager.default.fileExists(atPath: directory.appendingPathComponent("Package.resolved").path)
             else { continue }
             try Self.resolve(in: directory) {
-                try Shell.run(["swift", "package", "resolve"], environment: Self.toolchainEnvironment(), directory: $0)
+                var command = ["swift", "package"]
+                if let sharedCache { command += ["--cache-path", sharedCache.path] }
+                command.append("resolve")
+                try Shell.run(command, environment: Self.toolchainEnvironment(), directory: $0)
             }
         }
+    }
+
+    /// Shared SwiftPM repository/download cache beside the family root so parallel worktrees never re-clone upstream
+    /// dependencies like `swift-syntax` over the network.
+    static func sharedRepositoryCache(of root: URL) -> URL? {
+        if ProcessInfo.processInfo.environment["SWIFT_CI_FAMILY_CACHE"] == "off" { return nil }
+        return root.appendingPathComponent(".family-repin-spm-cache")
     }
 
     /// Resolves the package in `directory` with `run`. A lock that names a revision no clone has (a history rewritten since) makes
@@ -144,7 +155,8 @@ extension FamilyRepin {
     /// the whole member again (`SWIFT_CI_FAMILY_CACHE=off` builds in the worktree, as before).
     public static func defaultGate(_ tree: URL, _ member: Family.Member, _ environment: [String: String]) throws {
         let environment = environment.merging(toolchainEnvironment()) { _, toolchain in toolchain }
-        if let build = buildCommand(for: member, in: tree, scratch: cacheDirectory(of: tree)) {
+        let cacheURL = environment[cachePathVariable].map(URL.init(fileURLWithPath:))
+        if let build = buildCommand(for: member, in: tree, scratch: cacheDirectory(of: tree), cachePath: cacheURL) {
             try Shell.run(build, environment: environment, directory: tree)
         }
         guard environment[qualityVariable] != "0" else { return }
@@ -157,6 +169,8 @@ extension FamilyRepin {
 
     /// What the gate is told about quality: "0" when it is not to run.
     static let qualityVariable = "SWIFT_CI_FAMILY_RUNS_QUALITY"
+    static let modeVariable = "SWIFT_CI_FAMILY_MODE"
+    static let cachePathVariable = "SWIFT_CI_FAMILY_SPM_CACHE"
 
     /// Whether the gate runs quality, by `SWIFT_CI_FAMILY_QUALITY` (`always`, `off`, or by default `when-swift-ci-moves`): a repin
     /// leaves sources as they are, so the step can differ only when the tools do.
@@ -196,6 +210,7 @@ extension FamilyRepin {
         for member: Family.Member,
         in tree: URL,
         scratch: URL?,
+        cachePath: URL? = nil,
         onLinux: Bool = FamilyRepin.hostIsLinux
     ) -> [String]? {
         if onLinux, let configuration = try? Configuration.load(root: tree), configuration.project.linux == false {
@@ -203,6 +218,7 @@ extension FamilyRepin {
         }
         var command = ["swift", "build"]
         if let scratch { command += ["--scratch-path", scratch.appendingPathComponent(member.name).path] }
+        if let cachePath { command += ["--cache-path", cachePath.path] }
         return command
     }
 

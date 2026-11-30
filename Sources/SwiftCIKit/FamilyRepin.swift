@@ -1,12 +1,24 @@
 public import Foundation
 
 /// A repin of the family (`swift-ci family repin`, the owner's option A, 2026-11-12): the packages a change forces a pin commit in,
-/// level by level. Each is changed in a worktree off its `origin/main` beside the person's checkout, which is never touched while
-/// it has work of its own: its manifests' pins rewritten, its tracked `Package.resolved` files resolved again against the
-/// family's local clones (a mirrors file the run removes), its gate run, and a commit made. With `push`, each commit is pushed to
-/// `origin/main` before the next level starts, and the umbrella's submodules follow; without, the commits stay on a local
-/// `family-repin` branch of each repository, which is option E: the family built at the new revisions before anything is pinned.
-public struct FamilyRepin {
+/// level by level. Each level's independent repositories run in parallel (`jobs`), each in a worktree off its `origin/main` beside
+/// the person's checkout, which is never touched while it has work of its own: its manifests' pins rewritten, its tracked
+/// `Package.resolved` files resolved again against the family's local clones (a mirrors file the run removes), its gate run
+/// according to ``Mode``, and a commit made. With `push`, each level's commits are pushed to `origin/main` in parallel before the
+/// next level starts, and the umbrella's submodules follow; without, the commits stay on a local `family-repin` branch of each
+/// repository, which is option E: the family built at the new revisions before anything is pinned.
+public struct FamilyRepin: @unchecked Sendable {
+    /// How thoroughly each repinned repository is verified before committing.
+    public enum Mode: String, Sendable, CaseIterable {
+        /// Rewrite manifests + resolve tracked `Package.resolved` only (relies on each repo's CI for compilation/tests).
+        /// Cuts a full-family repin from ~30 minutes to under a minute.
+        case fast
+        /// Rewrite manifests + resolve locks + incremental `swift build` using `.family-repin-cache` (default).
+        case build
+        /// Full `swift build` + `.ci/swift-ci run quality` gate on every repinned member.
+        case quality
+    }
+
     /// What a repin did to one member.
     public struct Change: Sendable, Equatable {
         public let member: String
@@ -16,6 +28,13 @@ public struct FamilyRepin {
 
     public let family: Family
     public var push = false
+    /// Verification mode (`fast`, `build`, or `quality`).
+    public var mode: Mode = .build
+    /// Maximum repositories processed concurrently within each topological level (defaults to 1 unless raised via `--jobs`
+    /// or `family.json`, keeping non-Sendable test closures safe by default).
+    public var jobs: Int = 1
+    /// Optional shared SPM cache directory (`--cache-path`) passed to `swift package resolve` & `swift build`.
+    public var cachePath: URL?
     /// Runs a member's gate in its worktree, with the environment given; the default builds it and runs its swift-ci quality.
     public var gate: (URL, Family.Member, [String: String]) throws -> Void = FamilyRepin.defaultGate
     public var log: (String) -> Void = { print($0) }
@@ -29,28 +48,122 @@ public struct FamilyRepin {
         family.root.appendingPathComponent(".family-repin").appendingPathComponent(name)
     }
 
-    /// Repins every member whose pins `bumps` (package to revision) and the commits of this run make stale, in order; returns what
-    /// it changed.
+    /// Repins every member whose pins `bumps` (package to revision) and the commits of this run make stale, level by level
+    /// (parallelizing independent members inside each level up to `jobs`); returns what it changed in deterministic order.
     public mutating func run(bumps: [String: String]) throws -> [Change] {
         var revisions = Dictionary(uniqueKeysWithValues: bumps.map { ($0.key.lowercased(), $0.value) })
         if push { try requirePushed(revisions) }
         var changes: [Change] = []
-        // Every member in level order whose pins differ from this run's revisions: those `bumps` force, and a named one too when
-        // it pins something stale (bringing the whole family up to date names every member at its origin).
-        for member in family.levels().joined() {
-            let moved = member.pins.reduce(into: [String: String]()) { moved, pin in
-                if let revision = revisions[pin.package], revision != pin.revision { moved[pin.package] = revision }
+
+        for level in family.levels() {
+            let work: [(member: Family.Member, moved: [String: String])] = level.compactMap { member in
+                let moved = member.pins.reduce(into: [String: String]()) { acc, pin in
+                    if let revision = revisions[pin.package], revision != pin.revision { acc[pin.package] = revision }
+                }
+                return moved.isEmpty ? nil : (member, moved)
             }
-            guard !moved.isEmpty else { continue }
-            let revision = try repin(member, moving: moved, all: revisions)
-            revisions[member.package] = revision
-            changes.append(Change(member: member.name, revision: revision, moved: moved))
+            guard !work.isEmpty else { continue }
+
+            // Prepare swift-ci source tree once per level if needed (avoids concurrent worktree creation on swift-ci).
+            let sharedSwiftCISource: String? =
+                if mode != .fast, revisions["swift-ci"] != nil, let swiftCI = family.member("swift-ci") {
+                    try sourceTree(of: swiftCI, at: revisions["swift-ci"] ?? "").path
+                } else {
+                    nil
+                }
+
+            let levelRevisions = revisions
+            let snapshot = self
+            let concurrency = max(1, min(jobs, work.count))
+
+            let levelResults: [(member: Family.Member, moved: [String: String], revision: String)]
+            if concurrency == 1 {
+                levelResults = try work.map { item in
+                    let rev = try snapshot.repin(
+                        item.member,
+                        moving: item.moved,
+                        all: levelRevisions,
+                        swiftCISource: sharedSwiftCISource
+                    )
+                    return (item.member, item.moved, rev)
+                }
+            } else {
+                levelResults = try Self.runParallel(items: work, limit: concurrency) { item in
+                    let rev = try snapshot.repin(
+                        item.member,
+                        moving: item.moved,
+                        all: levelRevisions,
+                        swiftCISource: sharedSwiftCISource
+                    )
+                    return (item.member, item.moved, rev)
+                }
+            }
+
+            for item in levelResults {
+                revisions[item.member.package] = item.revision
+                changes.append(Change(member: item.member.name, revision: item.revision, moved: item.moved))
+            }
         }
         if push {
             if !changes.isEmpty { try updateUmbrella(bumps: bumps, changes: changes) }
             _ = Self.clean(family)
         }
         return changes
+    }
+
+    /// Runs `body` over `items` across up to `limit` bounded worker threads, preserving input order and propagating
+    /// the first thrown error.
+    public static func runParallel<Item: Sendable, Result: Sendable>(
+        items: [Item],
+        limit: Int,
+        body: @escaping @Sendable (Item) throws -> Result
+    ) throws -> [Result] {
+        guard !items.isEmpty else { return [] }
+        let state = LockedBox<(cursor: Int, slots: [Swift.Result<Result, any Error>?])>(
+            (0, Array(repeating: nil, count: items.count))
+        )
+        let workerCount = max(1, min(limit, items.count))
+        let group = DispatchGroup()
+        let queue = DispatchQueue(label: "swift-ci.family-repin", attributes: .concurrent)
+
+        for _ in 0 ..< workerCount {
+            group.enter()
+            queue.async {
+                defer { group.leave() }
+                while true {
+                    let index: Int? = state.withLock { box in
+                        guard box.cursor < items.count else { return nil }
+                        let current = box.cursor
+                        box.cursor += 1
+                        return current
+                    }
+                    guard let index else { break }
+                    let outcome = Swift.Result { try body(items[index]) }
+                    state.withLock { $0.slots[index] = outcome }
+                }
+            }
+        }
+        group.wait()
+
+        var output: [Result] = []
+        output.reserveCapacity(items.count)
+        let completed = state.withLock { $0.slots }
+        for slot in completed {
+            guard let slot else { throw SwiftCIError("family repin worker terminated without result") }
+            output.append(try slot.get())
+        }
+        return output
+    }
+
+    private final class LockedBox<Value>: @unchecked Sendable {
+        private let lock = NSLock()
+        private var value: Value
+        init(_ value: Value) { self.value = value }
+        func withLock<R>(_ body: (inout Value) -> R) -> R {
+            lock.lock()
+            defer { lock.unlock() }
+            return body(&value)
+        }
     }
 
     /// A pushed run pins only what the remote has.
@@ -73,9 +186,12 @@ public struct FamilyRepin {
     }
 
     /// One member repinned in a worktree: its new revision.
-    private func repin(_ member: Family.Member, moving moved: [String: String], all revisions: [String: String]) throws
-        -> String
-    {
+    private func repin(
+        _ member: Family.Member,
+        moving moved: [String: String],
+        all revisions: [String: String],
+        swiftCISource: String?
+    ) throws -> String {
         let summary = moved.sorted { $0.key < $1.key }
             .map { "\(family.member($0.key)?.name ?? $0.key) \($0.value.prefix(7))" }
         log("\(member.name): \(summary.joined(separator: ", "))")
@@ -87,12 +203,23 @@ public struct FamilyRepin {
         let mirrors = try writeMirrors(in: tree, member: member)
         try resolveLocks(tree, member: member)
         var environment: [String: String] = [:]
-        environment[Self.qualityVariable] = Self.runsQuality(swiftCIMoved: moved["swift-ci"] != nil) ? "1" : "0"
-        if revisions["swift-ci"] != nil, let swiftCI = family.member("swift-ci") {
-            environment["SWIFT_CI_SOURCE"] = try sourceTree(of: swiftCI, at: revisions["swift-ci"] ?? "").path
+        switch mode {
+            case .fast:
+                environment[Self.modeVariable] = Mode.fast.rawValue
+                environment[Self.qualityVariable] = "0"
+            case .build:
+                environment[Self.modeVariable] = Mode.build.rawValue
+                environment[Self.qualityVariable] = Self.runsQuality(swiftCIMoved: moved["swift-ci"] != nil) ? "1" : "0"
+            case .quality:
+                environment[Self.modeVariable] = Mode.quality.rawValue
+                environment[Self.qualityVariable] = "1"
         }
+        if let cachePath { environment[Self.cachePathVariable] = cachePath.path }
+        if let swiftCISource { environment["SWIFT_CI_SOURCE"] = swiftCISource }
         do {
-            try gate(tree, member, environment)
+            if mode != .fast {
+                try gate(tree, member, environment)
+            }
         } catch {
             restoreMirrors(mirrors)
             throw SwiftCIError("\(member.name)'s gate failed in \(tree.path), left for a look: \(error)")

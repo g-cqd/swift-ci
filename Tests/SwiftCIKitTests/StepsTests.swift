@@ -220,7 +220,7 @@ struct StepsTests {
             ]
         )
         let obligations = try ToolLock.builtIn.tool(named: "arcleak-obligations")
-        #expect(obligations.binaryPath(for: .macOSArm64) == "arcleak-0.18.2-macos-arm64/arcleak")
+        #expect(obligations.binaryPath(for: .macOSArm64) == "arcleak-0.19.0-macos-arm64/arcleak")
         #expect(
             try obligations.archive(for: .linuxX86_64)
                 == ToolLock.builtIn.tool(named: "arcleak").archive(for: .linuxX86_64)
@@ -480,9 +480,9 @@ struct LinuxArm64PlatformTests {
 struct LocalToolLockTests {
     @Test func `litmus is pinned for local mutation testing on macOS only`() throws {
         let litmus = try ToolLock.builtIn.tool(named: "litmus")
-        #expect(litmus.version == "1.4.10")
+        #expect(litmus.version == "1.4.14")
         #expect(litmus.archives.keys.sorted() == [ToolLock.Platform.macOSArm64.rawValue])
-        #expect(litmus.binaryPath(for: .macOSArm64) == "litmus-1.4.10-macos-arm64/litmus")
+        #expect(litmus.binaryPath(for: .macOSArm64) == "litmus-1.4.14-macos-arm64/litmus")
         #expect(litmus.arguments == nil)
     }
 
@@ -491,7 +491,7 @@ struct LocalToolLockTests {
         let litmus = try ToolLock.builtIn.tool(named: "litmus")
         #expect(
             litmus.archives[ToolLock.Platform.macOSArm64.rawValue]?.sha256
-                == "f33c786d8fe7e98432e0c7382a28632f97c5d1752319eb4088bdc5d26821d286"
+                == "5079437a83e4c37e427d3d234b898bdb4d4a4bf59a335f531fb62504e45ac474"
         )
         let format = try ToolLock.builtIn.tool(named: "swiftformat")
         #expect(format.version == "0.64.7")

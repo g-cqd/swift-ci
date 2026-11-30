@@ -176,16 +176,16 @@ public struct ToolLock: Codable, Sendable, Equatable {
         return ToolLock(tools: [
             gcqd(
                 "arcleak",
-                "0.18.2",
-                mac: "98e33b1861eabefe25402db55d8c50997bfb58e993001a0773fb35756d6585dc",
-                linux: "c930a4592db7ec52f1d76c3f3b8b70cb969061db636b927f2c612efe79792f6e"
+                "0.19.0",
+                mac: "5cb4dbfab6e3cb02d922a7406743709d1ef36f17f07443a0ca6fc52255ac3fa4",
+                linux: "0f41036dd2c2abbf0e85413b57f8e9d98af5ca502458f8d89a164a5cfc2e668c"
             ),
             // arcleak's obligation checks (formerly fcheck 0.4): the same archive, `arcleak obligations`.
             gcqd(
                 "arcleak",
-                "0.18.2",
-                mac: "98e33b1861eabefe25402db55d8c50997bfb58e993001a0773fb35756d6585dc",
-                linux: "c930a4592db7ec52f1d76c3f3b8b70cb969061db636b927f2c612efe79792f6e",
+                "0.19.0",
+                mac: "5cb4dbfab6e3cb02d922a7406743709d1ef36f17f07443a0ca6fc52255ac3fa4",
+                linux: "0f41036dd2c2abbf0e85413b57f8e9d98af5ca502458f8d89a164a5cfc2e668c",
                 command: "obligations",
                 as: "arcleak-obligations"
             ),
@@ -204,20 +204,20 @@ public struct ToolLock: Codable, Sendable, Equatable {
             // fcheck 0.5 is the former modeler: model checks (`check`) and proof citations.
             gcqd(
                 "fcheck",
-                "0.5.0",
-                mac: "c2c1d7fb3e9a776d42e6e73790eaa7c6ce0c09e59b35fb4d612919476e3a4a65",
-                linux: "1720248eaf68aef5082f18c75edda6a13abcf17d0e2f2c056fcd08449ab25bf7",
+                "0.6.0",
+                mac: "a74810a42cde38329ad714c2da02d04fb5fd602009b9a511c67e5650f4188a2c",
+                linux: "ea856c0e9aa8c3491502d16bc4e569a6d92cad6fdfa12ccdf0fcfd368e792c76",
                 command: "check"
             ),
             // Local-only (mutation testing on this machine); macOS arm64 is the only published archive.
             Tool(
                 name: "litmus",
-                version: "1.4.10",
+                version: "1.4.14",
                 archives: [
                     Platform.macOSArm64.rawValue: .init(
                         url:
                             "https://github.com/g-cqd/litmus/releases/download/v{version}/litmus-{version}-macos-arm64.tar.gz",
-                        sha256: "f33c786d8fe7e98432e0c7382a28632f97c5d1752319eb4088bdc5d26821d286"
+                        sha256: "5079437a83e4c37e427d3d234b898bdb4d4a4bf59a335f531fb62504e45ac474"
                     )
                 ],
                 binary: "litmus-{version}-{platform}/litmus",

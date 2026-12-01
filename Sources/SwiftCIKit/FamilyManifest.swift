@@ -24,12 +24,26 @@ public enum FamilyManifest {
         /(g-cqd\/swift-ci(?:\/[^@\s"']*)?@)([0-9a-f]{40})(?:(\s*#\s*swift-ci\s+)([0-9a-f]{7,40}))?/
     }
 
+    /// Whether the patterns compiled (always true for compile-time Swift 6 Regex literals).
+    public static var expressionsCompile: Bool { true }
+
     /// The family packages `text`, a `Package.swift`, requires by exact revision, in order.
     public static func pins(in text: String) -> [Pin] {
-        text.matches(of: edge)
-            .map { match in
-                Pin(owner: String(match.output.1), repository: String(match.output.2), revision: String(match.output.4))
-            }
+        var result: [Pin] = []
+        for match in text.matches(of: edge) {
+            let (_, owner, repo, _, rev) = match.output
+            result.append(Pin(owner: String(owner), repository: String(repo), revision: String(rev)))
+        }
+        return result
+    }
+
+    /// `text` with each pin of a package in `revisions` (by ``Pin/package``) moved to its new revision; nothing else changes.
+    public static func rewriting(_ text: String, to revisions: [String: String]) -> String {
+        text.replacing(edge) { match in
+            let (full, _, repo, _, oldRev) = match.output
+            guard let revision = revisions[String(repo).lowercased()] else { return String(full) }
+            return String(full[..<oldRev.startIndex]) + revision + String(full[oldRev.endIndex...])
+        }
     }
 
     /// The siblings `text`, a `Package.swift`, requires by path (`.package(path: "../X")`), as written, in order.
@@ -37,15 +51,9 @@ public enum FamilyManifest {
         text.matches(of: sibling).map { String($0.output.1) }
     }
 
-    /// `text` with each pin of a package in `revisions` (by ``Pin/package``) moved to its new revision; nothing else changes.
-    public static func rewriting(_ text: String, to revisions: [String: String]) -> String {
-        var changes: [(Range<String.Index>, String)] = []
-        for match in text.matches(of: edge) {
-            if let revision = revisions[String(match.output.2).lowercased()] {
-                changes.append((match.output.4.startIndex ..< match.output.4.endIndex, revision))
-            }
-        }
-        return apply(changes, to: text)
+    /// The swift-ci commits `text`, a workflow, uses.
+    public static func swiftCIRevisions(in text: String) -> [String] {
+        text.matches(of: workflowUse).map { String($0.output.2) }
     }
 
     /// `text`, a `Package.resolved` resolved through mirrors to local clones, with each pin whose location is a URL recorded as
@@ -56,31 +64,12 @@ public enum FamilyManifest {
         }
     }
 
-    /// The swift-ci commits `text`, a workflow, uses.
-    public static func swiftCIRevisions(in text: String) -> [String] {
-        text.matches(of: workflowUse).map { String($0.output.2) }
-    }
-
     /// `text`, a workflow, using swift-ci at `revision`, with the short commit a comment after it names updated too.
     public static func rewritingSwiftCI(_ text: String, to revision: String) -> String {
-        var changes: [(Range<String.Index>, String)] = []
-        for match in text.matches(of: workflowUse) {
-            changes.append((match.output.2.startIndex ..< match.output.2.endIndex, revision))
-            if let commentSha = match.output.4 {
-                changes.append((commentSha.startIndex ..< commentSha.endIndex, String(revision.prefix(7))))
-            }
+        text.replacing(workflowUse) { match in
+            let (_, prefix, _, comment, _) = match.output
+            guard let comment else { return "\(prefix)\(revision)" }
+            return "\(prefix)\(revision)\(comment)\(revision.prefix(7))"
         }
-        return apply(changes, to: text)
-    }
-
-    /// Whether the patterns compiled (always true for compile-time Swift 6 Regex literals).
-    public static var expressionsCompile: Bool { true }
-
-    private static func apply(_ changes: [(Range<String.Index>, String)], to text: String) -> String {
-        var result = text
-        for (range, replacement) in changes.sorted(by: { $0.0.lowerBound > $1.0.lowerBound }) {
-            result.replaceSubrange(range, with: replacement)
-        }
-        return result
     }
 }

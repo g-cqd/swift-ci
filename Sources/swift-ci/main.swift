@@ -45,7 +45,7 @@ let usage = """
     Options: --root DIR (default: the current directory), --config FILE (default: .ci/action.json).
     """
 
-let version = "0.1.0"
+let version = "0.1.1"
 
 struct Arguments {
     var positional: [String] = []
@@ -127,7 +127,7 @@ func main() throws {
     }
 
     switch command {
-        case "version":
+        case "version", "--version":
             print(version)
         case "family":
             try runFamily(arguments, root: root)

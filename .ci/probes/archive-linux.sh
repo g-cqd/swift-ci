@@ -24,7 +24,7 @@ SWIFT
 printf 'import Foundation\nprint("1.0.0")\n' > "$work/Sources/probe/main.swift"
 printf '{"release":{"executables":["probe"]}}\n' > "$work/.ci/action.json"
 # Explicitly no Actions context or inferred tag: the smoke archive is never published.
-(cd "$work" && env -u GITHUB_ACTIONS -u GITHUB_REF "$cli" run archive-linux)
+(cd "$work" && env -u GITHUB_ACTIONS -u GITHUB_REF -u GITHUB_REF_NAME -u GITHUB_REF_TYPE "$cli" run archive-linux)
 archive="$work/.build/swift-ci/dist/probe-1.0.0-linux-$(uname -m).tar.gz"
 (cd "$(dirname "$archive")" && sha256sum -c "$(basename "$archive").sha256")
 mkdir "$work/unpacked"

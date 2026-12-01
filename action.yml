@@ -93,7 +93,9 @@ runs:
         set -euo pipefail
         swift build -c release --package-path "$SOURCE" --product swift-ci > "$RUNNER_TEMP/swift-ci-build.log" 2>&1 \
           || { cat "$RUNNER_TEMP/swift-ci-build.log"; exit 1; }
-        echo "$(swift build -c release --package-path "$SOURCE" --show-bin-path)" >> "$GITHUB_PATH"
+        BIN_DIR="$(swift build -c release --package-path "$SOURCE" --show-bin-path)"
+        test -x "$BIN_DIR/swift-ci"
+        printf '%s\n' "$BIN_DIR" >> "$GITHUB_PATH"
     - name: Cache · Save Swift CI
       if: ${{ steps.cache.outputs.cache-hit != 'true' }}
       uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0

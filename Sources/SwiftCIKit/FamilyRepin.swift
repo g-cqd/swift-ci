@@ -226,6 +226,11 @@ public struct FamilyRepin: @unchecked Sendable {
         }
         restoreMirrors(mirrors)
         try recordPinsAsRemote(tree, member: member)
+        if case .unreadable(let packages) = try Self.refreshLicenses(in: tree) {
+            log(
+                "\(member.name): \(Licenses.path) left as it was, no license read for \(packages.joined(separator: ", "))"
+            )
+        }
         try Shell.run(["git", "add", "-u"], directory: tree)
         try Shell.run(
             ["git", "commit", "-q", "-m", "build: \(summary.joined(separator: ", ")) (swift-ci family repin)"],

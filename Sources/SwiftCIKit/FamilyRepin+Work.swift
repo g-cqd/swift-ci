@@ -105,6 +105,30 @@ extension FamilyRepin {
         }
     }
 
+    /// What became of a member's `THIRD_PARTY_LICENSES.md` in a repin (``refreshLicenses(in:)``).
+    public enum LicensesRefresh: Equatable, Sendable {
+        /// The member keeps no such file.
+        case absent
+        /// Rendered again from the resolved pins (unchanged when they moved nothing it lists).
+        case written
+        /// Left as it was: no license could be read for these packages, which the quality check reports.
+        case unreadable([String])
+    }
+
+    /// The member's `THIRD_PARTY_LICENSES.md` rendered again from its root `Package.resolved` and the checkouts the
+    /// resolve left: quality compares the file with them, so a repin that kept the old one failed the member's next CI run
+    /// (2026-12-03: litmus, analyzerkit and arcleak, after the overnight repins).
+    public static func refreshLicenses(in tree: URL) throws -> LicensesRefresh {
+        let file = tree.appendingPathComponent(Licenses.path)
+        guard FileManager.default.fileExists(atPath: file.path) else { return .absent }
+        let overrides = (try? Configuration.load(root: tree))?.licenses.overrides ?? [:]
+        let (entries, rendered) = try Licenses.disclosure(root: tree, overrides: overrides)
+        let unreadable = entries.filter { $0.license == "NOASSERTION" }.map(\.identity)
+        guard unreadable.isEmpty else { return .unreadable(unreadable) }
+        try rendered.write(to: file, atomically: true, encoding: .utf8)
+        return .written
+    }
+
     /// A checkout of swift-ci at `revision`, for a gate's `.ci/swift-ci` to build when swift-ci itself moved in this run.
     func sourceTree(of swiftCI: Family.Member, at revision: String) throws -> URL {
         let tree = Self.worktree("swift-ci-source", in: family)

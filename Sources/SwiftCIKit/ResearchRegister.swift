@@ -110,13 +110,15 @@ public enum ResearchRegister {
     // MARK: Citations
 
     /// A number followed by one of these is a quantity, not a year.
-    static let quantities: Set<String> = [
-        "files", "file", "tests", "test", "lines", "line", "nodes", "edges", "mutants", "ms", "mb", "kb", "bytes",
-        "types", "functions", "symbols", "vectors", "states", "runs", "loc"
-    ]
+    static let quantities = words(
+        "files file tests test lines line nodes edges mutants ms mb kb bytes types functions symbols vectors states runs loc"
+    )
 
-    /// The cited years of a file: in a Swift file its comments only, elsewhere its text outside code fences. A year
-    /// counts as cited when a capitalised word comes before it on its line.
+    /// A year right after one of these is a date, not a citation (`seconds since 1970`).
+    static let dateWords = words("since until before after circa")
+
+    /// The cited years of a file: in a Swift file its comments only, elsewhere its text outside code fences, and in
+    /// both outside code spans. A year counts as cited when a capitalised word comes before it on its line.
     public static func citations(in text: String, file: String) -> [Citation] {
         let swift = file.hasSuffix(".swift")
         var found: [Citation] = []
@@ -128,11 +130,12 @@ public enum ResearchRegister {
                 line = line[comment.upperBound...]
             } else {
                 if line.trimmingCharacters(in: .whitespaces).hasPrefix("```") {
-                    fenced.toggle()
+                    fenced = !fenced
                     continue
                 }
                 if fenced { continue }
             }
+            line = Substring(Self.withoutCodeSpans(line))
             for match in line.matches(of: /(19[5-9][0-9]|20[0-2][0-9])/) {
                 // Not part of a longer number, a version, a date or a path: `2001` but not `v2001`, `2019-04`, `1.2001`.
                 if match.range.lowerBound > line.startIndex {
@@ -145,6 +148,8 @@ public enum ResearchRegister {
                 let after = rest.drop { $0 == " " }
                 let next = after.prefix { $0.isLetter }.lowercased()
                 if quantities.contains(next) { continue }
+                let previous = line[..<match.range.lowerBound].split(separator: " ").last.map { $0.lowercased() }
+                if let previous, dateWords.contains(previous) { continue }
                 let start =
                     line.index(match.range.lowerBound, offsetBy: -90, limitedBy: line.startIndex) ?? line.startIndex
                 let window = line[start ..< match.range.lowerBound]
@@ -156,11 +161,30 @@ public enum ResearchRegister {
         return found
     }
 
-    static let stopWords: Set<String> = [
-        "the", "and", "for", "with", "from", "see", "via", "algorithm", "algorithms", "efficient", "efficiently",
-        "fast",
-        "faster", "using", "this", "that", "per", "acm", "ieee", "proc", "proceedings", "conference", "journal"
-    ]
+    /// The line with each code span (between backticks) blanked: `2001` there is code, not a citation.
+    static func withoutCodeSpans(_ line: Substring) -> String {
+        var out = ""
+        var inSpan = false
+        for character in line {
+            if character == "`" {
+                inSpan.toggle()
+                out.append(" ")
+            } else {
+                out.append(inSpan ? " " : character)
+            }
+        }
+        return out
+    }
+
+    /// Words too common in titles to tell two papers apart.
+    static let stopWords = words(
+        "the and for with from see via algorithm algorithms efficient efficiently fast faster using this that per acm "
+            + "ieee proc proceedings conference journal"
+    )
+
+    private static func words(_ list: String) -> Set<String> {
+        Set(list.split(separator: " ").map(String.init))
+    }
 
     static func terms(_ text: String) -> Set<String> {
         Set(

@@ -145,6 +145,7 @@ struct ResearchRegisterTests {
             let limit = 2001  // 2001 nodes
             // Kept since 2019-04 for Bourdoncle (1993).
             // A run over 1500 files.
+            /// Not a citation: `2001` in a code span. Seconds since 1970.
             """
         let citations = ResearchRegister.citations(in: swift, file: "Sources/D.swift")
         #expect(citations.map(\.year) == ["2001", "1993"])

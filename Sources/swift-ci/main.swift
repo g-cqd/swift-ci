@@ -32,6 +32,13 @@ let usage = """
                                                days, 7 by default); needs GITHUB_TOKEN with actions: write, and only
                                                warns without it
       swift-ci release-note NOTE ASSETS        lint a release note against the .sha256 files in ASSETS, print it filled
+      swift-ci research [--register FILE] [--family DIR] [--strict]
+                                               the research register (docs/research.md): every paper the sources, docs
+                                               and proofs cite has an entry, and every entry the evidence its status
+                                               needs (applied: the code, a test, a challenge, a benchmark and a caller),
+                                               in files that exist and contain what the entry quotes; repo:path
+                                               references resolve against the family checkouts in DIR; --strict fails
+                                               on open entries too
       swift-ci version
       swift-ci family graph                    the family under --root (the umbrella): its repositories by pin level
       swift-ci family clean                    remove what a repin without --push left (worktrees, family-repin branches)
@@ -56,7 +63,7 @@ struct Arguments {
         var index = 0
         let valued: Set<String> = [
             "--root", "--config", "--event", "--ref", "--base", "--github-output", "--tag", "--assets", "--repository",
-            "--prefix", "--keep", "--stale-days", "--jobs", "--mode", "--cache-path"
+            "--prefix", "--keep", "--stale-days", "--jobs", "--mode", "--cache-path", "--register", "--family"
         ]
         while index < arguments.count {
             let argument = arguments[index]
@@ -65,7 +72,8 @@ struct Arguments {
                 options[argument] = arguments[index + 1]
                 index += 2
             } else if argument.hasPrefix("--") {
-                guard ["--dry-run", "--help", "--push", "--heads", "--all", "--write"].contains(argument) else {
+                guard ["--dry-run", "--help", "--push", "--heads", "--all", "--write", "--strict"].contains(argument)
+                else {
                     throw SwiftCIError("unknown option \(argument)")
                 }
                 flags.insert(argument)
@@ -163,6 +171,8 @@ func main() throws {
             print("wrote \(configuration.quality.analyzers.map(CIFolder.baseline(of:)).joined(separator: ", "))")
         case "detect":
             print(try json(try context().1))
+        case "research":
+            try runResearch(arguments, root: root, current: current)
         case "validate":
             let (configuration, project, lock) = try context()
             _ = try Planner(configuration: configuration, project: project)
@@ -454,4 +464,36 @@ func runCache(_ arguments: Arguments) throws {
     } catch let denied as CachePrune.Denied {
         print("::warning::cache prune: \(denied)")
     }
+}
+
+/// `swift-ci research`: the register's problems, then what it counted; fails when there are problems.
+func runResearch(_ arguments: Arguments, root: URL, current: URL) throws {
+    let name = arguments.options["--register"] ?? "docs/research.md"
+    let file = URL(fileURLWithPath: name, relativeTo: root)
+    guard let register = try? String(contentsOf: file, encoding: .utf8) else {
+        throw SwiftCIError("research: no register at \(file.path)")
+    }
+    let family = arguments.options["--family"].map { URL(fileURLWithPath: $0, isDirectory: true, relativeTo: current) }
+    var citations: [ResearchRegister.Citation] = []
+    for path in ResearchRegister.citingFiles(root: root, register: name) {
+        guard let text = try? String(contentsOf: root.appendingPathComponent(path), encoding: .utf8) else { continue }
+        citations += ResearchRegister.citations(in: text, file: path)
+    }
+    let report = ResearchRegister.check(
+        register: register,
+        name: name,
+        citations: citations,
+        strict: arguments.flags.contains("--strict"),
+        resolve: ResearchRegister.resolver(root: root, family: family)
+    )
+    for problem in report.problems { print("error: \(problem)") }
+    for entry in report.open { print("open: \(entry)") }
+    for waiver in report.waived { print("no benchmark: \(waiver)") }
+    let counts = ResearchRegister.Status.allCases.map { "\(report.counts[$0, default: 0]) \($0.rawValue)" }
+    print(
+        "\(name): \(counts.joined(separator: ", ")); \(report.resolved) references resolved, "
+            + "\(report.unchecked) left to the family (--family), \(citations.count) citations, "
+            + "\(report.problems.count) problems"
+    )
+    if !report.problems.isEmpty { throw SwiftCIError("research: \(report.problems.count) problems") }
 }

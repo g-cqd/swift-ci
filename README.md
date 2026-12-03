@@ -118,6 +118,16 @@ line or in a code span starting with the tool's name, or heading a table row of 
 then):
 `{"id": "doc-options", "os": "linux", "paths": ["README.md", "docs/**", "Sources/**"], "run": "swift build --product tool && .ci/swift-ci options \"$(swift build --show-bin-path)/tool\" README.md docs"}`.
 
+`swift-ci research [--register FILE] [--family DIR] [--strict]` checks a research register (`docs/research.md` by
+default): every paper a Swift comment, a document or a proof cites (a year after capitalised words, outside code
+blocks) has an entry, a `###` heading with that year and one of the cited words, and every entry the evidence its
+`status` needs. `applied` names the code (`applied`), a test (`test`), a test that a planted bug fails (`challenge`), a
+benchmark (`benchmark`, or `n/a: <why>`) and a production caller (`leveraged`); `rejected` gives a `reason` and the test
+or benchmark that shows it; `not-applicable` and `open` give a `reason`, and `--strict` fails on `open`. Evidence is a
+code span with a path, optionally followed by a quoted text the file must contain; `` `repo:path` `` names another
+repository of the family, checked against the checkouts in `--family`. Run it as a command, like `doc-options`:
+`{"id": "research", "os": "linux", "paths": ["docs/**", "Sources/**", "Tests/**", "Benchmarks/**"], "run": ".ci/swift-ci research"}`.
+
 The `advisories` check (`swift-ci run advisories`, the **Security · Advisories** job) looks every pinned version of every
 `Package.resolved` up in the published advisories of the dependency's own repository and in GitHub's advisory database,
 and fails when one holds it. Both are needed: a maintainer's advisory reaches the database only once GitHub reviews it,

@@ -1,0 +1,93 @@
+# Family Swift security rules, run by the Code Scanning workflow beside the registry's (`semgrep-family-rules`).
+#
+# Each rule names a class a security review found that no registry rule covers: a child process that inherits the
+# runner's environment or waits without a deadline, a file read whole with no size limit, and untrusted text written
+# into a line format a CI runner or IDE interprets. They find candidates, not proofs: a finding that is safe by
+# construction gets a `// nosemgrep: <rule-id>` with the reason on the same line. Severity WARNING or INFO: report
+# only, uploaded to code scanning.
+rules:
+  - id: swift-process-inherits-environment
+    languages: [swift]
+    severity: WARNING
+    message: >-
+      This Process runs with the parent's whole environment (tokens, credentials, proxy and loader variables
+      included). Set `environment` to what the child needs, or state why inheriting is safe.
+    metadata:
+      category: security
+      cwe: "CWE-526: Exposure of Sensitive Information Through Environmental Variables"
+      confidence: MEDIUM
+    patterns:
+      - pattern: |
+          $P.run()
+      - pattern-inside: |
+          let $P = Process()
+          ...
+      - pattern-not-inside: |
+          let $P = Process()
+          ...
+          $P.environment = $E
+          ...
+
+  - id: swift-process-wait-without-deadline
+    languages: [swift]
+    severity: WARNING
+    message: >-
+      waitUntilExit() waits for as long as the child runs. A child that hangs (a proof that does not terminate, a tool
+      blocked on input) holds the job until the runner's limit. Wait with a deadline and terminate the child after it.
+    metadata:
+      category: security
+      cwe: "CWE-400: Uncontrolled Resource Consumption"
+      confidence: MEDIUM
+    pattern: $P.waitUntilExit()
+
+  - id: swift-subprocess-inherits-environment
+    languages: [swift]
+    severity: WARNING
+    message: >-
+      swift-subprocess's run inherits the parent's whole environment unless `environment:` is given. Pass the
+      variables the child needs (`.custom([...])`), or `.inherit` explicitly with the reason.
+    metadata:
+      category: security
+      cwe: "CWE-526: Exposure of Sensitive Information Through Environmental Variables"
+      confidence: LOW
+    patterns:
+      - pattern-either:
+          - pattern: Subprocess.run(...)
+          - pattern: run(.name(...), ...)
+          - pattern: run(.path(...), ...)
+      - pattern-not: 'Subprocess.run(..., environment: $E, ...)'
+      - pattern-not: 'run(..., environment: $E, ...)'
+
+  - id: swift-read-whole-file-unbounded
+    languages: [swift]
+    severity: INFO
+    message: >-
+      This reads a whole file or stream into memory with no size limit. On input a pull request controls (a
+      checkout, a configuration, a cache), cap it: check the size first, or read through a bounded reader.
+    metadata:
+      category: security
+      cwe: "CWE-400: Uncontrolled Resource Consumption"
+      confidence: LOW
+    pattern-either:
+      - pattern: 'Data(contentsOf: $U)'
+      - pattern: 'Data(contentsOf: $U, options: $O)'
+      - pattern: 'String(contentsOf: $U, encoding: $E)'
+      - pattern: 'String(contentsOfFile: $P, encoding: $E)'
+      - pattern: 'FileManager.default.contents(atPath: $P)'
+      - pattern: $H.readDataToEndOfFile()
+      - pattern: $H.readToEnd()
+
+  - id: swift-diagnostic-line-interpolation
+    languages: [swift]
+    severity: WARNING
+    message: >-
+      Text is interpolated into a line a runner or IDE parses (`path:line: error: …`, `::error file=…::`). A newline,
+      a `::` or a crafted path in that text forges another diagnostic or workflow command. Escape the interpolated
+      values (newlines, `%`, `:` and `,` in GitHub properties) before writing the line.
+    metadata:
+      category: security
+      cwe: "CWE-117: Improper Output Neutralization for Logs"
+      confidence: LOW
+    # A literal with an interpolation before a severity or a workflow command, or one that starts `\(a):\(b):` (the
+    # path:line: prefix of a diagnostic whose severity is interpolated too).
+    pattern-regex: '"[^"\n]*(\\\([^"\n]*(:\s*(error|warning|note):|::(error|warning|notice|debug|add-mask|set-output|group)\b)|\\\(\w+\):\\\(\w+\):)[^"\n]*"'

@@ -29,6 +29,13 @@ on:
         description: The Semgrep registry configurations, space-separated.
         type: string
         default: p/default p/secrets p/swift
+      semgrep-family-rules:
+        description: >-
+          Add swift-ci's own Swift security rules (semgrep/swift-security.yml at this workflow's commit): child
+          processes that inherit the environment or wait without a deadline, unbounded whole-file reads, and
+          interpolation into diagnostic or workflow-command lines.
+        type: boolean
+        default: true
       codeql-languages:
         description: The languages CodeQL analyses without a build (JSON list); [] runs none.
         type: string
@@ -68,13 +75,25 @@ jobs:
       - name: Setup · Check Out Sources
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with: { persist-credentials: false }
+      - name: Setup · Check Out Swift CI Rules
+        if: ${{ inputs.semgrep-family-rules }}
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: ${{ job.workflow_repository }}
+          ref: ${{ job.workflow_sha }}
+          path: .swift-ci-rules
+          sparse-checkout: semgrep
+          persist-credentials: false
       - name: Semgrep · Scan
         env:
           CONFIGS: ${{ inputs.semgrep-configs }}
+          FAMILY: ${{ inputs.semgrep-family-rules }}
         run: |
           set -eu
           arguments=""
           for config in $CONFIGS; do arguments="$arguments --config $config"; done
+          # The rules' own checkout is configuration, not code to scan.
+          if [ "$FAMILY" = true ]; then arguments="$arguments --config .swift-ci-rules/semgrep --exclude .swift-ci-rules"; fi
           # shellcheck disable=SC2086 # one word per configuration
           semgrep scan $arguments --metrics=off --sarif --output semgrep.sarif
       - name: Semgrep · Upload

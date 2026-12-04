@@ -36,7 +36,12 @@ public struct GitHubAdvisories: AdvisorySource {
         let names: Set<String> = ["github.com/\(repository)", repository, name, identity]
         var found: [String: Advisory] = [:]
         let own = try list("repos/\(repository)/security-advisories?state=published&per_page=100")
-        for object in own { if let advisory = Self.advisory(object, names: nil) { found[advisory.id] = advisory } }
+        // A repository's own advisory can list other packages too (apple/containerization's name apple/container, whose
+        // 1.x ranges hold none of containerization's 0.x versions): only the ranges naming this package count, unless
+        // no range names a package at all.
+        for object in own {
+            if let advisory = Self.advisory(object, names: names, own: true) { found[advisory.id] = advisory }
+        }
         for affects in ["github.com/\(repository)", name] {
             let query = affects.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? affects
             for object in try list("advisories?ecosystem=swift&affects=\(query)&per_page=100") {
@@ -48,15 +53,18 @@ public struct GitHubAdvisories: AdvisorySource {
         return found.values.sorted { $0.id < $1.id }
     }
 
-    /// An advisory with the ranges of the packages in `names` (every range when nil: the repository's own advisory);
-    /// nil when it is withdrawn or concerns none of them.
-    static func advisory(_ object: [String: Any], names: Set<String>?) -> Advisory? {
+    /// An advisory with the ranges of the packages in `names`; for the repository's `own` advisory, every range when
+    /// none names a package. Nil when it is withdrawn or concerns none of them.
+    static func advisory(_ object: [String: Any], names: Set<String>, own: Bool = false) -> Advisory? {
         guard let id = object["ghsa_id"] as? String, object["withdrawn_at"] as? String == nil else { return nil }
         let vulnerabilities = object["vulnerabilities"] as? [[String: Any]] ?? []
+        let packageName: ([String: Any]) -> String? = { vulnerability in
+            ((vulnerability["package"] as? [String: Any])?["name"] as? String)?.lowercased()
+        }
+        let unnamed = own && !vulnerabilities.contains { packageName($0)?.isEmpty == false }
         let ranges: [Advisory.Range] = vulnerabilities.compactMap { vulnerability in
-            let package = vulnerability["package"] as? [String: Any]
-            if let names {
-                guard let name = (package?["name"] as? String)?.lowercased(), names.contains(name) else { return nil }
+            if !unnamed {
+                guard let name = packageName(vulnerability), names.contains(name) else { return nil }
             }
             guard let range = vulnerability["vulnerable_version_range"] as? String, !range.isEmpty else { return nil }
             let first = vulnerability["first_patched_version"]

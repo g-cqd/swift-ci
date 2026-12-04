@@ -61,6 +61,19 @@ struct AdvisoriesTests {
         #expect(Advisories.contains("< 1.45.0", "1.44.9") == true && Advisories.contains("= 1.2.3", "1.2.3") == true)
         #expect(Advisories.contains("< 2.0.0", "2.0.0-beta.1") == true)
         #expect(Advisories.contains("about 5", "5.0.0") == nil && Advisories.contains("< 5.0.0", "main") == nil)
+        // Interval spellings from maintainers' own advisories.
+        #expect(Advisories.contains("1.0.0..<1.19.2", "1.46.0") == false)
+        #expect(Advisories.contains("1.0.0..<1.19.2", "1.19.1") == true)
+        #expect(Advisories.contains("1.0.0..<1.19.2", "1.19.2") == false)
+        #expect(
+            Advisories.contains("1.3.0 ... 1.4.0", "1.4.0") == true
+                && Advisories.contains("1.3.0 ... 1.4.0", "1.35.1") == false
+        )
+        #expect(
+            Advisories.contains("2.0.0<=2.4.0", "2.4.0") == true
+                && Advisories.contains("2.0.0<=2.4.0", "2.37.5") == false
+        )
+        #expect(Advisories.contains("x..<1.0", "0.5.0") == nil)
     }
 
     @Test func `GitHub locations, HTTPS and SSH, with or without .git; elsewhere none`() {
@@ -124,10 +137,38 @@ struct AdvisoriesTests {
                 ["package": ["name": "swift-crypto"], "vulnerable_version_range": "< 2", "patched_versions": "2.0.0"]
             ]
         ]
-        #expect(GitHubAdvisories.advisory(own, names: nil)?.ranges == [.init(range: "< 2", patched: "2.0.0")])
+        let crypto: Set<String> = ["apple/swift-crypto", "swift-crypto"]
+        #expect(
+            GitHubAdvisories.advisory(own, names: crypto, own: true)?.ranges == [.init(range: "< 2", patched: "2.0.0")]
+        )
         var withdrawn = own
         withdrawn["withdrawn_at"] = "2026-01-01T00:00:00Z"
-        #expect(GitHubAdvisories.advisory(withdrawn, names: nil) == nil)
+        #expect(GitHubAdvisories.advisory(withdrawn, names: crypto, own: true) == nil)
+        // apple/containerization's own GHSA-vgrw-36j7-r93w names apple/container (< 1.6.0) as well as itself
+        // (<= 0.52.1): only its own range applies to it.
+        let shared: [String: Any] = [
+            "ghsa_id": "GHSA-vgrw-36j7-r93w",
+            "vulnerabilities": [
+                [
+                    "package": ["name": "apple/container"], "vulnerable_version_range": "< 1.6.0",
+                    "patched_versions": "1.6.0"
+                ],
+                [
+                    "package": ["name": "apple/containerization"], "vulnerable_version_range": "<= 0.52.1",
+                    "patched_versions": "0.52.1"
+                ]
+            ]
+        ]
+        let containerization: Set<String> = ["apple/containerization", "containerization"]
+        #expect(
+            GitHubAdvisories.advisory(shared, names: containerization, own: true)?.ranges == [
+                .init(range: "<= 0.52.1", patched: "0.52.1")
+            ]
+        )
+        // An own advisory whose ranges name no package at all still applies.
+        let anonymous: [String: Any] = ["ghsa_id": "GHSA-3", "vulnerabilities": [["vulnerable_version_range": "< 1"]]]
+        #expect(GitHubAdvisories.advisory(anonymous, names: containerization, own: true)?.ranges.count == 1)
+        #expect(GitHubAdvisories.advisory(anonymous, names: containerization) == nil)
         let database: [String: Any] = [
             "ghsa_id": "GHSA-2",
             "vulnerabilities": [

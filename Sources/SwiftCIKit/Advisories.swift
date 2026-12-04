@@ -80,6 +80,20 @@ public enum Advisories {
         guard let pinned = SemanticVersion(version) else { return nil }
         var holds = true
         for part in range.split(separator: ",").map({ $0.trimmingCharacters(in: .whitespaces) }) where !part.isEmpty {
+            // Interval spellings maintainers write: `1.0.0..<1.19.2`, `1.3.0 ... 1.4.0`, `2.0.0<=2.4.0` (both ends in).
+            for (separator, inclusive) in [("..<", false), ("...", true), ("<=", true)] {
+                guard let found = part.range(of: separator), found.lowerBound != part.startIndex else { continue }
+                let lowText = part[..<found.lowerBound].trimmingCharacters(in: .whitespaces)
+                let highText = part[found.upperBound...].trimmingCharacters(in: .whitespaces)
+                guard let low = SemanticVersion(lowText), let high = SemanticVersion(highText) else { return nil }
+                holds = holds && low <= pinned && (inclusive ? pinned <= high : pinned < high)
+                break
+            }
+            if ["..<", "...", "<="]
+                .contains(where: { part.range(of: $0).map { $0.lowerBound != part.startIndex } ?? false })
+            {
+                continue
+            }
             if let dash = part.range(of: " - ") {
                 guard let low = SemanticVersion(String(part[..<dash.lowerBound])),
                     let high = SemanticVersion(String(part[dash.upperBound...]))

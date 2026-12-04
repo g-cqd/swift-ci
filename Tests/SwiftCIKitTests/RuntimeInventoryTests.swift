@@ -137,3 +137,23 @@ struct RuntimeInventoryTests {
         #expect(try !narrowed.plan(event: Event(trigger: .nightly, ref: main), changedFiles: nil).artifacts)
     }
 }
+
+struct PublisherForeignArchiveTests {
+    @Test func `archives, digests and inventories of another version are foreign; this tag's and other files are not`()
+        throws
+    {
+        let names = [
+            "fcheck-0.7.3-linux-x86_64.tar.gz", "fcheck-0.7.3-linux-x86_64.tar.gz.sha256",
+            "fcheck-0.7.3-linux-x86_64.tar.gz.runtime.json", "fcheck-0.7.3-macos-arm64.tar.gz",
+            "fcheck-0.7.4-linux-x86_64.tar.gz", "fcheck-0.7.4-linux-x86_64.tar.gz.sha256",
+            "fcheck-0.7.4-macos-arm64.tar.gz", "fcheck-0.7.4.sbom.cdx.json", "notes.md"
+        ]
+        #expect(
+            try Publisher.foreignArchives(in: names, executables: ["fcheck"], version: "0.7.4") == [
+                "fcheck-0.7.3-linux-x86_64.tar.gz", "fcheck-0.7.3-linux-x86_64.tar.gz.runtime.json",
+                "fcheck-0.7.3-linux-x86_64.tar.gz.sha256", "fcheck-0.7.3-macos-arm64.tar.gz"
+            ]
+        )
+        #expect(try Publisher.foreignArchives(in: names, executables: ["dolly"], version: "0.7.4").isEmpty)
+    }
+}

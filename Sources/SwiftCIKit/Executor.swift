@@ -393,6 +393,13 @@ public struct Executor {
         let folder = dist.appendingPathComponent(name)
         let files = FileManager.default
         try? files.removeItem(at: folder)
+        // Another version's archives of this executable for this OS (a cache restored from an earlier build) are not
+        // this build's: the release would publish them beside it.
+        let platform = "-\(os == .macOS ? "macos" : "linux")-"
+        for stale in (try? files.contentsOfDirectory(atPath: dist.path)) ?? []
+        where stale.hasPrefix("\(executable)-") && stale.contains(platform) && !stale.hasPrefix(name) {
+            try? files.removeItem(at: dist.appendingPathComponent(stale))
+        }
         try files.createDirectory(at: folder, withIntermediateDirectories: true)
         try files.copyItem(at: binary, to: folder.appendingPathComponent(executable))
         for extra in ["LICENSE", "README.md"] where files.fileExists(atPath: root.appendingPathComponent(extra).path) {

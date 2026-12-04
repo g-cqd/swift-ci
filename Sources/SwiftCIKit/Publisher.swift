@@ -23,6 +23,17 @@ public struct Publisher {
             throw SwiftCIError("no release.executables to publish")
         }
         let files = FileManager.default
+        // Only this tag's archives are published: one of another version (a stale build output) is refused, not
+        // uploaded beside them, bundled, or inventoried into the SBOM.
+        let tagVersion = tag.hasPrefix("v") ? String(tag.dropFirst()) : tag
+        let foreign = try Self.foreignArchives(
+            in: try files.contentsOfDirectory(atPath: assets.path),
+            executables: release.executables,
+            version: tagVersion
+        )
+        guard foreign.isEmpty else {
+            throw SwiftCIError("archives of another version than \(tag): \(foreign.joined(separator: ", "))")
+        }
         let names = try files.contentsOfDirectory(atPath: assets.path).sorted()
         for name in names where name.hasSuffix(".tar.gz") {
             let expected = try ReleaseNote.assets(in: assets).first { $0.name == name }?.digest
@@ -124,6 +135,20 @@ public struct Publisher {
         for command in commands {
             if dryRun { print(command.map(ShellCommand.quote).joined(separator: " ")) } else { try Shell.run(command) }
         }
+    }
+
+    /// The archives (and their `.sha256` and `.runtime.json`) among `names` of one of `executables` at another version
+    /// than `version`.
+    static func foreignArchives(in names: [String], executables: [String], version: String) throws -> [String] {
+        names.filter { name in
+            let archive = name.replacingOccurrences(of: ".sha256", with: "")
+                .replacingOccurrences(of: ".runtime.json", with: "")
+            return executables.contains { executable in
+                guard let parsed = ArtifactBundle.parse(archive: archive, tool: executable) else { return false }
+                return parsed.version != version
+            }
+        }
+        .sorted()
     }
 
     /// `<executable>-<version>.artifactbundle.zip` and its `.sha256`, from the unpacked archives.

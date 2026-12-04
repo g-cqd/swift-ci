@@ -132,7 +132,7 @@ public struct ToolLock: Codable, Sendable, Equatable {
     }
 
     // swift-format comes with the toolchain (`swift format`), so it is not locked. The hashes below are those of the
-    // published archives, the g-cqd ones from their releases' .sha256 files on 2026-11-29, SwiftFormat on 2026-11-24.
+    // published archives, the g-cqd ones from their releases' .sha256 files (dolly, deadwood, fcheck on 2026-12-04), SwiftFormat on 2026-11-24.
     public static let builtIn: ToolLock = {
         func gcqd(
             _ name: String,
@@ -191,22 +191,22 @@ public struct ToolLock: Codable, Sendable, Equatable {
             ),
             gcqd(
                 "deadwood",
-                "0.17.0",
-                mac: "14b3cd05813b266c94dba5159091953f9957163385ae729c292a563a8dec5a2b",
-                linux: "8fc47c2773d3d49ecf19568e703d5f1faff2eb253be259508e5741a3f1cf69bf"
+                "0.17.4",
+                mac: "0cf5603d9b35e2c01e4b6c60ce44b910f5eece3f9eb4352349d24e1ff027eb3c",
+                linux: "dcf3611c14e793155202d9e5240bfdb3dfc821f003f0d87b0c3c03970ec2bee1"
             ),
             gcqd(
                 "dolly",
-                "0.15.0",
-                mac: "f82860548c07aa2ce96df5778f07d7fe52814d2f2d802fc8df52bfc42d7d8713",
-                linux: "1ffeb5f91deea1a350d30bb03f7b19061b1a07676cae23939ca1f426514cd90e"
+                "0.15.4",
+                mac: "7910fa2e3a4aced0c0200957117b03584eacd0f2d469d7ff4f35487f5007de76",
+                linux: "89326b72cd9e1ce9f653121951a8a05844a23557a463a64b633d1ee482dd52c9"
             ),
             // fcheck 0.5+ is the former modeler: model checks (`check`) and proof citations.
             gcqd(
                 "fcheck",
-                "0.7.0",
-                mac: "ceca2c285415ae7281add9c00948f8fcd5c10bd692745b965e8aa40368b06f56",
-                linux: "75d0e3cf4430b70e0c7ddc2d8e320683f6c5b9a041de9388edc6a3fb8af0c80e",
+                "0.7.4",
+                mac: "e36c446a9217c19915afbea7306eb35df2cb62b6823597b7e31c100a20181d9d",
+                linux: "985c002e15e6054e77dbc6f0307cf4f5dfb5cc04a7b40fa8245e96ba75c08734",
                 command: "check"
             ),
             // Local-only (mutation testing on this machine); macOS arm64 is the only published archive.

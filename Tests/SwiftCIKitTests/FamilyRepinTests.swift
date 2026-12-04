@@ -415,4 +415,39 @@ struct FamilyRepinTests {
         #expect(FamilyRepin.clean(try Family.load(root: fixture.root)) == ["A", "B", "U"])
         #expect(!FileManager.default.fileExists(atPath: fixture.root.appendingPathComponent(".family-repin").path))
     }
+
+    @Test func umbrellaLoadAndUpdateIgnoreUntrackedLeftoverDirectories() throws {
+        let fixture = try Fixture()
+        // Turn fixture.root into an umbrella repo tracking X and A as submodules, plus an untracked leftover clone "OldX".
+        _ = try fixture.git(["init", "-q", "-b", "main"], in: fixture.root)
+        let umbrellaOrigin = fixture.origins.appendingPathComponent("umbrella.git")
+        _ = try fixture.git(["init", "-q", "--bare", "-b", "main", umbrellaOrigin.path], in: fixture.origins)
+        _ = try fixture.git(["remote", "add", "origin", umbrellaOrigin.path], in: fixture.root)
+        let xRev = try fixture.member("X", fixture.manifest(requiring: []))
+        let aRev = try fixture.member("A", fixture.manifest(requiring: [("X", xRev)]))
+        // Untracked leftover clone (like a renamed repo left behind in the directory) — must not be loaded or updated.
+        _ = try fixture.member("OldX", fixture.manifest(requiring: [("X", xRev)]))
+        try "[submodule \"X\"]\n\tpath = X\n\turl = X\n[submodule \"A\"]\n\tpath = A\n\turl = A\n"
+            .write(to: fixture.root.appendingPathComponent(".gitmodules"), atomically: true, encoding: .utf8)
+        _ = try fixture.git(["add", ".gitmodules"], in: fixture.root)
+        _ = try fixture.git(["update-index", "--add", "--cacheinfo", "160000,\(xRev),X"], in: fixture.root)
+        _ = try fixture.git(["update-index", "--add", "--cacheinfo", "160000,\(aRev),A"], in: fixture.root)
+        _ = try fixture.git(["commit", "-q", "-m", "init umbrella"], in: fixture.root)
+        _ = try fixture.git(["push", "-q", "-u", "origin", "main"], in: fixture.root)
+
+        let family = try Family.load(root: fixture.root)
+        #expect(family.members.map(\.name) == ["A", "X"])
+
+        let newX = try fixture.advanceX()
+        var repin = FamilyRepin(family: family)
+        repin.push = true
+        repin.mode = .fast
+        repin.gate = { _, _, _ in }
+        repin.log = { _ in }
+        let changes = try repin.run(bumps: ["x": newX])
+        #expect(changes.map(\.member) == ["A"])
+        let stage = try fixture.git(["ls-files", "--stage"], in: fixture.root)
+        #expect(stage.contains("160000 \(newX)"))
+        #expect(stage.contains("160000 \(changes[0].revision)"))
+    }
 }

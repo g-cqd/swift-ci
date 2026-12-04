@@ -161,10 +161,18 @@ extension FamilyRepin {
         guard FileManager.default.fileExists(atPath: family.root.appendingPathComponent(".gitmodules").path) else {
             return
         }
-        var moved: [(String, String)] = bumps.compactMap { package, revision in
-            family.member(package).map { ($0.name, revision) }
+        let tracked = Family.trackedSubmodules(under: family.root)
+        var seen: Set<String> = []
+        var moved: [(String, String)] = []
+        let candidates: [(String, String)] =
+            bumps.compactMap { package, revision in family.member(package).map { ($0.name, revision) } }
+            + changes.map { ($0.member, $0.revision) }
+        for (name, revision) in candidates {
+            if let tracked, !tracked.contains(name) { continue }
+            guard seen.insert(name).inserted else { continue }
+            moved.append((name, revision))
         }
-        moved += changes.map { ($0.member, $0.revision) }
+        guard !moved.isEmpty else { return }
         for (name, revision) in moved {
             try Shell.run(["git", "update-index", "--cacheinfo", "160000,\(revision),\(name)"], directory: family.root)
         }

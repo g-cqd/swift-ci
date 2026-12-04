@@ -31,7 +31,7 @@ public struct Family: Sendable {
 
     /// The family under `root`, read with git at each repository's `origin/main`.
     public static func load(root: URL) throws -> Family {
-        let names = try FileManager.default.contentsOfDirectory(atPath: root.path).sorted()
+        let names = try memberDirectoryNames(under: root)
         // A checkout of a mirror target is not a member: the mirror is overwritten from its canonical repository, so a
         // commit pushed there is lost (and a pin to it breaks once the mirror moves on).
         let mirrorTargets = FamilyConfig.load(root: root)?.mirrorTargets ?? []
@@ -74,6 +74,33 @@ public struct Family: Sendable {
             members.append(Member(name: name, path: path, manifests: manifests, pins: pins, siblings: siblings))
         }
         return Family(root: root, members: members)
+    }
+
+    /// The subdirectory names that can be members: when `root` is an umbrella with `.gitmodules`, only the gitlinks
+    /// tracked in its index (so leftover untracked clones of renamed repos do not collide with the tracked submodules);
+    /// otherwise every non-hidden entry of `root`.
+    static func memberDirectoryNames(under root: URL) throws -> [String] {
+        if FileManager.default.fileExists(atPath: root.appendingPathComponent(".gitmodules").path),
+            let tracked = trackedSubmodules(under: root)
+        {
+            return tracked.sorted()
+        }
+        return try FileManager.default.contentsOfDirectory(atPath: root.path).sorted()
+    }
+
+    /// The top-level submodule paths recorded as mode `160000` in the umbrella's index, or `nil` if `root` is not a
+    /// git repository.
+    static func trackedSubmodules(under root: URL) -> Set<String>? {
+        guard let output = try? Shell.output(["git", "ls-files", "--stage"], directory: root, quiet: true) else {
+            return nil
+        }
+        var paths: Set<String> = []
+        for line in output.split(separator: "\n") where line.hasPrefix("160000 ") {
+            guard let tab = line.firstIndex(of: "\t") else { continue }
+            let path = String(line[line.index(after: tab)...])
+            if !path.contains("/") { paths.insert(path) }
+        }
+        return paths
     }
 
     /// A workflow a repin rewrites: a YAML file directly under `.github/workflows`.

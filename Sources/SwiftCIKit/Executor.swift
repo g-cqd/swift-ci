@@ -116,8 +116,23 @@ public struct Executor {
                         (file == "Package.resolved" || file.hasSuffix("/Package.resolved"))
                             && !excluded.contains { $0.matches(file) }
                     }
-                if dryRun { return print("advisories: \(files.joined(separator: " "))") }
-                let report = try Advisories.check(top: top, files: files, source: GitHubAdvisories())
+                let manifests = Dependabot.files(top: top)
+                    .filter { file in
+                        (file == "Package.swift" || file.hasSuffix("/Package.swift"))
+                            && !excluded.contains { $0.matches(file) }
+                    }
+                if dryRun { return print("advisories: \((files + manifests).joined(separator: " "))") }
+                let source = CachedAdvisories(GitHubAdvisories())
+                // Report only for now: a declared range that admits an affected version is a warning, not a failure.
+                let declared = try Advisories.checkDeclared(top: top, manifests: manifests, source: source)
+                for finding in declared {
+                    let where_ = "file=\(finding.declaration.file),line=\(finding.declaration.line)"
+                    print("\(inActions ? "::warning \(where_)::" : "[ADVISORY RANGE] ")\(finding)")
+                }
+                print(
+                    "advisories: \(manifests.count) manifest(s) read, \(declared.count) declared range(s) admit an affected version"
+                )
+                let report = try Advisories.check(top: top, files: files, source: source)
                 print("advisories: \(report.checked.count) pinned version(s) in \(files.count) lockfile(s) looked up")
                 if !report.unchecked.isEmpty {
                     print(

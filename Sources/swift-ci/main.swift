@@ -32,6 +32,9 @@ let usage = """
                                                days, 7 by default); needs GITHUB_TOKEN with actions: write, and only
                                                warns without it
       swift-ci release-note NOTE ASSETS        lint a release note against the .sha256 files in ASSETS, print it filled
+      swift-ci runtime-sbom --assets DIR --output FILE [--name N] [--release V]
+                                               a CycloneDX SBOM of the runtime libraries the Linux archives in DIR
+                                               bundle (ICU under its own version), for the release artifact scan
       swift-ci research [--register FILE] [--family DIR] [--strict]
                                                the research register (docs/research.md): every paper the sources, docs
                                                and proofs cite has an entry, and every entry the evidence its status
@@ -63,7 +66,8 @@ struct Arguments {
         var index = 0
         let valued: Set<String> = [
             "--root", "--config", "--event", "--ref", "--base", "--github-output", "--tag", "--assets", "--repository",
-            "--prefix", "--keep", "--stale-days", "--jobs", "--mode", "--cache-path", "--register", "--family"
+            "--prefix", "--keep", "--stale-days", "--jobs", "--mode", "--cache-path", "--register", "--family",
+            "--output", "--name", "--release"
         ]
         while index < arguments.count {
             let argument = arguments[index]
@@ -265,7 +269,8 @@ func main() throws {
                 let lines = [
                     "linux=\(try compact(plan.linux))", "macos=\(try compact(plan.macOS))",
                     "has-linux=\(!plan.linux.isEmpty)", "has-macos=\(!plan.macOS.isEmpty)",
-                    "publish=\(plan.publish)", "skipped=\(plan.skipped ?? "")", "advisories=\(plan.advisories)"
+                    "publish=\(plan.publish)", "skipped=\(plan.skipped ?? "")", "advisories=\(plan.advisories)",
+                    "artifacts=\(plan.artifacts)"
                 ]
                 try append(lines.joined(separator: "\n") + "\n", to: path)
             }
@@ -275,6 +280,7 @@ func main() throws {
                 for job in plan.linux + plan.macOS { text += "- \(job.title)\n" }
                 if plan.publish { text += "- publish the release\n" }
                 if plan.advisories { text += "- \(CheckID.title(for: CheckID.advisories))\n" }
+                if plan.artifacts { text += "- \(CheckID.title(for: CheckID.artifacts))\n" }
                 try append(text, to: summary)
             }
         case "steps", "run":
@@ -326,6 +332,24 @@ func main() throws {
                 dryRun: dryRun
             )
             try publisher.publish(repository: try arguments.require("--repository"))
+        case "runtime-sbom":
+            // The runtime libraries the Linux archives in --assets bundle, as a CycloneDX SBOM (``RuntimeInventory``):
+            // what the artifact scan matches against vulnerability databases, ICU by its own version.
+            let assets = URL(fileURLWithPath: try arguments.require("--assets"), relativeTo: current)
+                .standardizedFileURL
+            let inventories = try RuntimeInventory.read(assets: assets)
+            let data = try SBOM.generate(
+                name: arguments.options["--name"] ?? root.lastPathComponent,
+                version: arguments.options["--release"] ?? "release",
+                packageResolved: assets.appendingPathComponent("no-Package.resolved"),
+                runtime: inventories
+            )
+            try data.write(to: URL(fileURLWithPath: try arguments.require("--output"), relativeTo: current))
+            let icu = inventories.flatMap(\.libraries).compactMap(\.icu)
+            print(
+                "runtime-sbom: \(inventories.count) archive(s), \(inventories.map(\.libraries.count).reduce(0, +))"
+                    + " librar(ies)\(icu.isEmpty ? "" : ", ICU \(Set(icu).sorted().joined(separator: ", "))")"
+            )
         case "release-note":
             guard arguments.positional.count == 2 else { throw SwiftCIError("release-note needs NOTE and ASSETS") }
             let configuration = try? Configuration.load(root: root, file: configFile)

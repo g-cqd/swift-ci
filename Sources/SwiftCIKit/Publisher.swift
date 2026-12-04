@@ -47,19 +47,40 @@ public struct Publisher {
         let primaryName = release.executables.first ?? root.lastPathComponent
         let sbomName = "\(primaryName)-\(sbomVersion).sbom.cdx.json"
         let sbomURL = assets.appendingPathComponent(sbomName)
-        // The licenses of the disclosure (``Licenses``), read from the checkouts when there are any.
+        // The licenses of the disclosure (``Licenses``), read from the checkouts when there are any, with the
+        // configuration's overrides as the disclosure applies them; and the dependency graph between them.
         var licenses: [String: String] = [:]
+        var graph: [String: Set<String>]?
         if Licenses.checkedOut(root: root) || (try? Shell.run(["swift", "package", "resolve"], directory: root)) != nil
         {
-            for entry in (try? Licenses.inventory(root: root)) ?? [] where entry.license != "NOASSERTION" {
+            let overrides = configuration.licenses.overrides
+            for entry in (try? Licenses.inventory(root: root, overrides: overrides)) ?? []
+            where entry.license != "NOASSERTION" {
                 licenses[entry.identity] = entry.license
             }
+            if let json = try? Shell.output(
+                ["swift", "package", "show-dependencies", "--format", "json"],
+                directory: root,
+                quiet: true
+            ),
+                let tree = try? JSONDecoder().decode(SBOM.DependencyNode.self, from: Data(json.utf8))
+            {
+                graph = tree.edges()
+            }
         }
+        // The runtime libraries each Linux archive bundles, as its archive job recorded them.
+        let runtime = names.filter { $0.hasSuffix(".runtime.json") }
+            .compactMap {
+                try? JSONDecoder()
+                    .decode(RuntimeInventory.self, from: Data(contentsOf: assets.appendingPathComponent($0)))
+            }
         let sbomData = try SBOM.generate(
             name: primaryName,
             version: sbomVersion,
             packageResolved: root.appendingPathComponent("Package.resolved"),
-            licenses: licenses
+            licenses: licenses,
+            graph: graph,
+            runtime: runtime
         )
         try sbomData.write(to: sbomURL, options: .atomic)
         let sbomDigest = try Shell.sha256(of: sbomURL)

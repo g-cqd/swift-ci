@@ -15,7 +15,8 @@ branding:
 #
 #   - id: plan
 #     uses: g-cqd/swift-ci@<commit>
-#     with: { command: plan }                 # outputs: linux, macos (JSON matrices), publish, skipped, advisories
+#     with: { command: plan }                 # outputs: linux, macos (JSON matrices), publish, skipped, advisories,
+#                                             # artifacts
 #
 # The CLI is built from this action's own source (the pinned commit), cached per source, OS and architecture. It
 # needs a Swift toolchain on the runner: a Swift image on Linux, Xcode's or one installed by setup-swift on macOS.
@@ -24,7 +25,7 @@ branding:
 inputs:
   command:
     description: >-
-      plan, run, local, steps, validate, detect, init, publish, release-note or version. In GitHub Actions, plan, run
+      plan, run, local, steps, validate, detect, init, publish, release-note, runtime-sbom or version. In GitHub Actions, plan, run
       and publish read the event, the ref, the base and the tag from the run.
     required: false
     default: run
@@ -63,6 +64,9 @@ outputs:
   advisories:
     description: plan — whether the run looks the pinned dependencies up in the published advisories.
     value: ${{ steps.swift-ci.outputs.advisories }}
+  artifacts:
+    description: plan — whether the run scans the latest release's artifacts.
+    value: ${{ steps.swift-ci.outputs.artifacts }}
 
 runs:
   using: composite

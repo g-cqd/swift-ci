@@ -391,7 +391,8 @@ public struct Executor {
             }
         } else {
             try Shell.run(["strip", copy])
-            // Dynamically linked: the Swift runtime libraries go beside the binary.
+            // Dynamically linked: the Swift runtime libraries go beside the binary, and an inventory of them beside
+            // the archive for the release SBOM and the artifact scan (``RuntimeInventory``).
             for path in LinuxRuntime.librariesToBundle(lddOutput: try Shell.output(["ldd", binary.path])) {
                 let library = URL(fileURLWithPath: path)
                 let destination = folder.appendingPathComponent(library.lastPathComponent)
@@ -399,6 +400,16 @@ public struct Executor {
                     try files.copyItem(at: library, to: destination)
                 }
             }
+            let swiftVersion = try Shell.output(["swift", "--version"], directory: root)
+            let inventory = try RuntimeInventory.read(
+                folder: folder,
+                archive: "\(name).tar.gz",
+                toolchain: RuntimeInventory.toolchainTag(swiftVersion: swiftVersion) ?? "unknown"
+            )
+            let encoder = JSONEncoder()
+            encoder.outputFormatting = [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes]
+            try encoder.encode(inventory)
+                .write(to: dist.appendingPathComponent(RuntimeInventory.fileName(archive: "\(name).tar.gz")))
         }
         try Shell.run(["tar", "-czf", "\(name).tar.gz", name], directory: dist)
         let digest = try Shell.sha256(of: dist.appendingPathComponent("\(name).tar.gz"))

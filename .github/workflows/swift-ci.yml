@@ -107,6 +107,7 @@ jobs:
       has-macos: ${{ steps.plan.outputs.has-macos }}
       publish: ${{ steps.plan.outputs.publish }}
       advisories: ${{ steps.plan.outputs.advisories }}
+      artifacts: ${{ steps.plan.outputs.artifacts }}
       scope: ${{ steps.scope.outputs.scope }}
     steps:
       # Credentials kept (read-only token): the CLI fetches the commit a change is compared with, in a private
@@ -384,6 +385,106 @@ jobs:
           arguments: advisories
           config: ${{ inputs.config }}
           working-directory: ${{ inputs.package-path }}
+
+  artifacts:
+    needs: plan
+    if: ${{ needs.plan.outputs.artifacts == 'true' }}
+    name: Security · Release Artifacts
+    # The latest published release against vulnerability databases: its SBOM, and an inventory of the runtime libraries
+    # its Linux archives bundle (`swift-ci runtime-sbom`), ICU under its own version and NVD's CPE, which a release's
+    # dependency list cannot show. Report only for now: findings are warnings and the job never fails the run. Grype is
+    # pinned by version and SHA-256; its database is fetched fresh. The token reads the release (a private one too).
+    runs-on: ${{ fromJSON(inputs.plan-runner) }}
+    container: ${{ inputs.plan-image }}
+    timeout-minutes: 20
+    continue-on-error: true
+    steps:
+      - name: Setup · Check Out Sources
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - name: Setup · Check Out Swift CI
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: ${{ job.workflow_repository }}
+          ref: ${{ job.workflow_sha }}
+          path: .build/swift-ci-src
+          persist-credentials: false
+      - name: Setup · Install Scan Tools
+        env:
+          GRYPE_VERSION: 0.122.1
+          GRYPE_SHA256_AMD64: f1ba7e2917ee1395618de20a98da0aa7c0fb1788927797651047c50502a37538
+          GRYPE_SHA256_ARM64: 819e5be3d9516432fedb7b6b56df7306c3a16607606dfc05826eefbb00e471da
+        run: |
+          set -eu
+          apt-get update -qq && apt-get install -y -qq --no-install-recommends gh curl ca-certificates jq > /dev/null
+          case "$(uname -m)" in
+            x86_64) arch=amd64; digest=$GRYPE_SHA256_AMD64 ;;
+            aarch64) arch=arm64; digest=$GRYPE_SHA256_ARM64 ;;
+            *) echo "::error::no grype build for $(uname -m)"; exit 1 ;;
+          esac
+          archive="grype_${GRYPE_VERSION}_linux_${arch}.tar.gz"
+          curl -fsSL -o "/tmp/$archive" "https://github.com/anchore/grype/releases/download/v${GRYPE_VERSION}/$archive"
+          echo "$digest  /tmp/$archive" | sha256sum -c -
+          tar -xzf "/tmp/$archive" -C /usr/local/bin grype
+      - name: Artifacts · Download Latest Release
+        id: release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPOSITORY: ${{ github.repository }}
+          PACKAGE_PATH: ${{ inputs.package-path }}
+        run: |
+          set -u
+          dir="$PACKAGE_PATH/.build/swift-ci/release"
+          mkdir -p "$dir"
+          if ! tag=$(gh release view --repo "$REPOSITORY" --json tagName --jq .tagName 2> /dev/null); then
+            echo "No published release to scan." >> "$GITHUB_STEP_SUMMARY"
+            echo "tag=" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          gh release download "$tag" --repo "$REPOSITORY" --dir "$dir" --pattern '*-linux-*.tar.gz' --pattern '*.sbom.cdx.json'
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+      - name: Artifacts · Inventory Runtime Libraries
+        if: ${{ steps.release.outputs.tag != '' }}
+        uses: ./.build/swift-ci-src
+        with:
+          command: runtime-sbom
+          arguments: --assets .build/swift-ci/release --output .build/swift-ci/release/runtime.cdx.json --release ${{ steps.release.outputs.tag }}
+          config: ${{ inputs.config }}
+          working-directory: ${{ inputs.package-path }}
+      - name: Security · Scan Release ${{ steps.release.outputs.tag }}
+        if: ${{ steps.release.outputs.tag != '' }}
+        working-directory: ${{ inputs.package-path }}
+        shell: bash
+        env:
+          TAG: ${{ steps.release.outputs.tag }}
+        run: |
+          set -u
+          cd .build/swift-ci/release
+          {
+            echo "### Release artifacts: $TAG"
+            echo
+            echo "| SBOM | Package | Version | Vulnerability | Severity | Fixed in |"
+            echo "|---|---|---|---|---|---|"
+          } >> "$GITHUB_STEP_SUMMARY"
+          found=0
+          for sbom in *.cdx.json; do
+            grype "sbom:$sbom" -o json --file "grype-$sbom" > /dev/null 2>&1 || { echo "::warning::grype could not read $sbom"; continue; }
+            while IFS=$'\t' read -r name version id severity fixed; do
+              found=$((found + 1))
+              echo "::warning title=$id ($severity)::$TAG ships $name $version ($sbom), affected by $id; fixed in ${fixed:-no release yet}"
+              echo "| $sbom | $name | $version | $id | $severity | ${fixed:-—} |" >> "$GITHUB_STEP_SUMMARY"
+            done < <(jq -r '.matches[] | [.artifact.name, .artifact.version, .vulnerability.id, .vulnerability.severity, (.vulnerability.fix.versions | join(", "))] | @tsv' "grype-$sbom")
+          done
+          echo >> "$GITHUB_STEP_SUMMARY"
+          echo "$found finding(s); report only, the run does not fail on them." >> "$GITHUB_STEP_SUMMARY"
+      - name: Artifacts · Upload Scan
+        if: ${{ steps.release.outputs.tag != '' }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: swift-ci-${{ needs.plan.outputs.scope }}release-scan
+          path: ${{ inputs.package-path }}/.build/swift-ci/release/*.json
+          if-no-files-found: ignore
+          retention-days: 30
 
   gate:
     name: Gate

@@ -217,6 +217,26 @@ struct FamilyRepinTests {
         #expect(family.members.map(\.name) == ["X"])
     }
 
+    @Test func `a checkout of a mirror target is not a member, so nothing is pushed to the mirror`() throws {
+        let fixture = try Fixture()
+        try fixture.member("X", fixture.manifest(requiring: []))
+        try fixture.member("x-mirror", fixture.manifest(requiring: []))
+        let mirror = fixture.root.appendingPathComponent("x-mirror")
+        _ = try fixture.git(["remote", "set-url", "origin", "git@github.com:Studio/x.git"], in: mirror)
+        _ = try fixture.git(["update-ref", "refs/remotes/origin/main", "HEAD"], in: mirror)
+        #expect(try Family.load(root: fixture.root).members.map(\.name) == ["X", "x-mirror"])
+        try #"{"name": "F", "mirrors": [{"canonical": "o/X", "target": "Studio/x"}]}"#
+            .write(to: fixture.root.appendingPathComponent("family.json"), atomically: true, encoding: .utf8)
+        #expect(try Family.load(root: fixture.root).members.map(\.name) == ["X"])
+    }
+
+    @Test func `remote URLs to owner and repository`() {
+        #expect(FamilyConfig.repository(remote: "https://github.com/Aemi-Studio/aemi.git\n") == "aemi-studio/aemi")
+        #expect(FamilyConfig.repository(remote: "git@github.com:g-cqd/Aemi.git") == "g-cqd/aemi")
+        #expect(FamilyConfig.repository(remote: "https://github.com/g-cqd/Aemi/") == "g-cqd/aemi")
+        #expect(FamilyConfig.repository(remote: "local") == nil)
+    }
+
     @Test func theGraphIsReadInLevelsAndAChangeForcesItsDependentsInOrder() throws {
         let (fixture, _, _) = try family()
         let family = try Family.load(root: fixture.root)

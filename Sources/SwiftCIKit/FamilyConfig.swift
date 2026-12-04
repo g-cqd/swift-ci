@@ -27,6 +27,19 @@ public struct FamilyConfig: Codable, Sendable, Equatable {
 
     public static let filename = "family.json"
 
+    /// The `owner/repo` of every read-only mirror target, lowercased.
+    public var mirrorTargets: Set<String> { Set((mirrors ?? []).map { $0.target.lowercased() }) }
+
+    /// `owner/repo` of a git remote URL (`https://github.com/o/r(.git)`, `git@github.com:o/r(.git)`), lowercased.
+    public static func repository(remote: String) -> String? {
+        var text = remote.trimmingCharacters(in: .whitespacesAndNewlines)
+        if text.hasSuffix(".git") { text.removeLast(4) }
+        if text.hasSuffix("/") { text.removeLast() }
+        let parts = text.split(whereSeparator: { $0 == "/" || $0 == ":" })
+        guard parts.count >= 2 else { return nil }
+        return "\(parts[parts.count - 2])/\(parts[parts.count - 1])".lowercased()
+    }
+
     public static func load(root: URL) -> FamilyConfig? {
         let url = root.appendingPathComponent(filename)
         guard let data = try? Data(contentsOf: url) else { return nil }

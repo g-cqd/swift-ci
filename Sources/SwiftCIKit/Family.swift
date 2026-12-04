@@ -32,6 +32,9 @@ public struct Family: Sendable {
     /// The family under `root`, read with git at each repository's `origin/main`.
     public static func load(root: URL) throws -> Family {
         let names = try FileManager.default.contentsOfDirectory(atPath: root.path).sorted()
+        // A checkout of a mirror target is not a member: the mirror is overwritten from its canonical repository, so a
+        // commit pushed there is lost (and a pin to it breaks once the mirror moves on).
+        let mirrorTargets = FamilyConfig.load(root: root)?.mirrorTargets ?? []
         var members: [Member] = []
         for name in names where !name.hasPrefix(".") {
             let path = root.appendingPathComponent(name)
@@ -46,6 +49,12 @@ public struct Family: Sendable {
                     quiet: true
                 )
             else { continue }
+            if !mirrorTargets.isEmpty,
+                let remote = try? Shell.output(["git", "remote", "get-url", "origin"], directory: path, quiet: true),
+                let repository = FamilyConfig.repository(remote: remote), mirrorTargets.contains(repository)
+            {
+                continue
+            }
             let manifests = listed.split(separator: "\n").map(String.init).filter(isManifest)
             var pins: [FamilyManifest.Pin] = []
             var siblings: [String] = []

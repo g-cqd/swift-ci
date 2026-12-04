@@ -265,6 +265,19 @@ func main() throws {
             let plan = try Planner(configuration: configuration, project: project)
                 .plan(event: event, changedFiles: changed, hoursSinceLastCommit: hours)
             print(try json(plan))
+            // What the change does to the analysis itself (report only): changed check configuration, and
+            // suppressions added or removed.
+            var drift = CoverageDrift.Report()
+            if changed != nil, let base,
+                let diff = try? Shell.output(
+                    ["git", "diff", "--unified=0", "--no-color", "--no-renames", "--relative", base, "HEAD"],
+                    directory: root,
+                    quiet: true
+                )
+            {
+                drift = CoverageDrift.report(diff: diff)
+                for line in CoverageDrift.lines(drift, inActions: github.eventName != nil) { print(line) }
+            }
             if let path = arguments.options["--github-output"] ?? ProcessInfo.processInfo.environment["GITHUB_OUTPUT"] {
                 let lines = [
                     "linux=\(try compact(plan.linux))", "macos=\(try compact(plan.macOS))",
@@ -281,6 +294,13 @@ func main() throws {
                 if plan.publish { text += "- publish the release\n" }
                 if plan.advisories { text += "- \(CheckID.title(for: CheckID.advisories))\n" }
                 if plan.artifacts { text += "- \(CheckID.title(for: CheckID.artifacts))\n" }
+                if !drift.isEmpty {
+                    let added = drift.suppressions.filter(\.added).count
+                    text +=
+                        "\n**Coverage:** \(drift.configuration.count) check configuration file(s) changed"
+                        + ", \(added) suppression(s) added, \(drift.suppressions.count - added) removed"
+                        + " (report only; see the plan's warnings).\n"
+                }
                 try append(text, to: summary)
             }
         case "steps", "run":

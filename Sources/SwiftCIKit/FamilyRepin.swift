@@ -232,13 +232,24 @@ public struct FamilyRepin: @unchecked Sendable {
             )
         }
         try Shell.run(["git", "add", "-u"], directory: tree)
-        try Shell.run(
-            ["git", "commit", "-q", "-m", "build: \(summary.joined(separator: ", ")) (swift-ci family repin)"],
-            directory: tree
-        )
+        // origin/main may already hold these pins (another run, or a push between reading the family and fetching
+        // here): nothing to commit, and its head is the revision the dependents need.
+        let staged = (try? Shell.run(["git", "diff", "--cached", "--quiet"], directory: tree)) == nil
+        if staged {
+            try Shell.run(
+                ["git", "commit", "-q", "-m", "build: \(summary.joined(separator: ", ")) (swift-ci family repin)"],
+                directory: tree
+            )
+        } else {
+            log("\(member.name): origin/main already has these pins")
+        }
         let revision = try Shell.output(["git", "rev-parse", "HEAD"], directory: tree)
             .trimmingCharacters(in: .whitespacesAndNewlines)
-        if push {
+        if push, !staged {
+            putAway(tree, of: member)
+            try Shell.run(["git", "branch", "-D", "-q", Self.branch], directory: member.path)
+            fastForward(member)
+        } else if push {
             try Shell.run(["git", "push", "-q", "origin", "HEAD:main"], directory: tree)
             putAway(tree, of: member)
             try Shell.run(["git", "branch", "-D", "-q", Self.branch], directory: member.path)

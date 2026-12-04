@@ -286,6 +286,32 @@ struct FamilyRepinTests {
         #expect(try fixture.pins(of: "B", at: "origin/main")["a"] == changes.first?.revision)
     }
 
+    @Test
+    func `a member whose origin already has the pins is not committed again, and its head is what dependents pin`()
+        throws
+    {
+        let (fixture, _, _) = try family()
+        let newX = try fixture.advanceX()
+        let family = try Family.load(root: fixture.root)
+        // Another run moves A to the new X between this run's reading the family and its reaching A.
+        let a = fixture.root.appendingPathComponent("A")
+        let text = try String(contentsOf: a.appendingPathComponent("Package.swift"), encoding: .utf8)
+        try FamilyManifest.rewriting(text, to: ["x": newX])
+            .write(to: a.appendingPathComponent("Package.swift"), atomically: true, encoding: .utf8)
+        _ = try fixture.git(["commit", "-q", "-am", "elsewhere"], in: a)
+        _ = try fixture.git(["push", "-q", "origin", "main"], in: a)
+        let elsewhere = try fixture.git(["rev-parse", "HEAD"], in: a)
+        var repin = FamilyRepin(family: family)
+        repin.push = true
+        repin.gate = { _, _, _ in }
+        var lines: [String] = []
+        repin.log = { lines.append($0) }
+        let changes = try repin.run(bumps: ["X": newX])
+        #expect(changes.first { $0.member == "A" }?.revision == elsewhere)
+        #expect(lines.contains("A: origin/main already has these pins"))
+        #expect(try fixture.pins(of: "B", at: "origin/main")["a"] == elsewhere)
+    }
+
     @Test func whatAGateLeavesInAWorktreeDoesNotStopTheRunOnceItsCommitIsPushed() throws {
         let (fixture, _, _) = try family()
         let newX = try fixture.advanceX()

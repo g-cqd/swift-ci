@@ -157,6 +157,22 @@ public struct Executor {
                     throw SwiftCIError("licenses: \(drift)")
                 }
                 print("licenses: \(Licenses.path) lists the \(entries.count) resolved packages")
+            case .threatModel(let model):
+                if dryRun { return print("threat model: check \(model.path)") }
+                // Report only for now: each finding is a warning, and the step never fails quality.
+                let findings = ThreatModel.check(root: root, path: model.path)
+                for finding in findings {
+                    let line = finding.line > 0 ? ",line=\(finding.line)" : ""
+                    let message = CoverageDrift.workflowMessage(finding.message)
+                    print(
+                        inActions
+                            ? "::warning file=\(CoverageDrift.workflowProperty(model.path))\(line),title=Threat model::\(message)"
+                            : "[THREAT MODEL] \(model.path): \(finding)"
+                    )
+                }
+                print(
+                    "threat model: \(findings.isEmpty ? "\(model.path) holds" : "\(findings.count) finding(s), report only")"
+                )
             case .discipline(let discipline):
                 if dryRun { return print("discipline: \(discipline.shipped.joined(separator: " "))") }
                 try check(discipline)

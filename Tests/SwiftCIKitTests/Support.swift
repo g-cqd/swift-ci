@@ -50,6 +50,7 @@ func commandLines(_ steps: [Step]) -> [String] {
             case .discipline(let discipline): "discipline " + discipline.shipped.joined(separator: " ")
             case .dependabot: "dependabot"
             case .licenses: "licenses"
+            case .threatModel: "threat-model"
             case .advisories: "advisories"
             case .swiftFormat(let files):
                 SwiftFormatLint.arguments(configuration: ".swift-format", files: files).joined(separator: " ")

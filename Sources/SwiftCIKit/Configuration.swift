@@ -32,6 +32,8 @@ public struct Configuration: Codable, Sendable, Equatable {
     public var dependabot = Dependabot()
     /// `THIRD_PARTY_LICENSES.md`, rendered and checked by swift-ci (``Licenses``).
     public var licenses = LicenseDisclosure()
+    /// `THREAT_MODEL.md`, checked in quality (``ThreatModel``): report only.
+    public var threatModel = ThreatModelCheck()
     /// Skip a scheduled run when the newest commit is older than this many hours; nil disables the idle skip.
     /// Match a weekly cron with 168 rather than the default daily window of 24.
     public var scheduledMaxCommitAgeHours: Double? = 24

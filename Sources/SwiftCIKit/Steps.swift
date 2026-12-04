@@ -43,6 +43,8 @@ public enum Step: Sendable, Equatable {
     case dependabot(Dependabot)
     /// `THIRD_PARTY_LICENSES.md` is what `Package.resolved` and the license files give (``Licenses``).
     case licenses(LicenseDisclosure)
+    /// `THREAT_MODEL.md` states every untrusted input's limit and hostile-input tests (``ThreatModel``); warns only.
+    case threatModel(ThreatModelCheck)
     /// No pinned dependency is in a published advisory (``Advisories``); `exclude` skips lockfiles of fixtures.
     case advisories(exclude: [String])
     /// swift-format over these files with the project's `.swift-format`, adapted to the platform (``SwiftFormatLint``).
@@ -65,6 +67,7 @@ public enum Step: Sendable, Equatable {
             case .discipline: "Discipline · Shipped Code & Tests"
             case .dependabot: "Dependabot · Configuration"
             case .licenses: "Dependencies · Licenses"
+            case .threatModel: "Security · Threat Model"
             case .advisories: "Security · Advisories"
             case .swiftFormat(let files): "swift-format (\(files.count) files)"
             case .tla(let title, _): title
@@ -476,6 +479,7 @@ public struct StepPlanner: Sendable {
         var steps: [Step] = []
         if configuration.dependabot.enabled { steps.append(.dependabot(configuration.dependabot)) }
         if configuration.licenses.enabled, !project.isXcode { steps.append(.licenses(configuration.licenses)) }
+        if configuration.threatModel.enabled { steps.append(.threatModel(configuration.threatModel)) }
         for formatter in project.formatters {
             switch formatter {
                 case .swiftFormat:

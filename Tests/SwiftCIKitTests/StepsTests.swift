@@ -148,8 +148,8 @@ struct StepsTests {
             "development/probe.swift", "Examples/Demo/Package.swift"
         ]
         let lines = try steps(CheckID.quality, files: files, existing: [".dolly-baseline.json"])
-        #expect(lines.first == "dependabot")
-        let rest = Array(lines.dropFirst())
+        #expect(lines.prefix(2) == ["dependabot", "threat-model"])
+        let rest = Array(lines.dropFirst(2))
         #expect(
             rest.first
                 == "swift format lint --strict --parallel --configuration .swift-format Package.swift Sources/A/a.swift"
@@ -175,7 +175,8 @@ struct StepsTests {
         let lines = try steps(CheckID.quality, json, project: project)
         #expect(
             lines == [
-                "dependabot", "install swiftlint", "swiftlint lint --strict --quiet --config .swiftlint.yml",
+                "dependabot", "threat-model", "install swiftlint",
+                "swiftlint lint --strict --quiet --config .swiftlint.yml",
                 "install swiftformat",
                 "swiftformat --lint .", "install fcheck", "fcheck check --strict --no-cache --relative-to . Sources"
             ]

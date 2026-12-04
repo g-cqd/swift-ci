@@ -134,7 +134,25 @@ and fails when one holds it. Both are needed: a maintainer's advisory reaches th
 and Dependabot alerts only on the database. It runs on every trigger, the scheduled run included even with no new
 commit, which is when a newly published advisory shows; `"checks": {"advisories": ["nightly"]}` narrows it like any
 check. A pin by revision or branch cannot be compared and is listed. It needs no permission; the workflow's token only
-raises GitHub's rate limit.
+raises GitHub's rate limit. The same check reads every tracked `Package.swift` and warns (report only) when a declared
+range still admits an affected version (`"4.0.0" ..< "6.0.0"` after a fix in 5.2.0), with the bound to raise.
+
+### Security reporting
+
+These report only, as warnings and in the run's summary; none fails a run yet.
+
+- **Release artifacts** (`artifacts`, the **Security · Release Artifacts** job, nightly and manual for projects with
+  `release.executables`): the latest release's SBOM and an inventory of the runtime libraries its Linux archives
+  bundle (`swift-ci runtime-sbom`, ICU under its own version and NVD's CPE) are matched by Grype. Release SBOMs list
+  those libraries, the dependency graph and every disclosed license; archive jobs write `<archive>.runtime.json`.
+- **Swift rules** in Code Scanning (`semgrep-family-rules`, on by default): `semgrep/swift-security.yml`, child
+  processes that inherit the environment or wait without a deadline, unbounded whole-file reads, and interpolation
+  into diagnostic or workflow-command lines. A safe finding takes `// nosemgrep: <rule>` with its reason.
+- **Coverage drift** in the plan, on every change: the files that configure the checks, and the suppressions
+  (`@dl:`, `@dw:`, `@fc:`, `@al:`, `@lm:`, `swiftlint:disable`, `nosemgrep`, …) the change adds or removes.
+- **Threat model** in quality (`threatModel`, on by default): `THREAT_MODEL.md` has a `## Inputs` table (Input,
+  Source, Trust, Limit, Tests) and a `## Trust boundaries` section; every input not `trusted` states a limit and
+  names, in backticks, tests that exist under `Tests/` and feed it hostile input.
 
 Paths inside the configuration are relative to the package's directory: the repository root, or `package-path` (see
 [Several packages in one repository](#several-packages-in-one-repository)). Formatter configurations (`.swift-format`,
@@ -158,6 +176,7 @@ Paths inside the configuration are relative to the package's directory: the repo
 | `archive-linux`, `archive-macos`, then the release | both | tag (archives also manual) |
 | `commands`: the project's own | as configured | as configured |
 | `advisories`: every pinned version against the published advisories (no build) | Linux | every trigger, skipped runs too |
+| `artifacts`: the latest release's archives against vulnerability databases (report only) | Linux | nightly, manual, skipped runs too |
 
 - **Every change** is a push, a pull request, a merge queue, a tag or a manual run. A change that touches only
   `documentationOnlyPaths` (docs, ADRs, release notes, Markdown) runs nothing, and the gate passes.
@@ -244,6 +263,10 @@ Every key is optional; an unknown key is an error naming its path, so a typo can
   "licenses": {                        // THIRD_PARTY_LICENSES.md, written by `swift-ci licenses --write`
     "enabled": true,                   // the quality check compares it (default: false)
     "overrides": { "swift-lmdb": "OLDAP-2.8" }   // SPDX for a package whose license file is not recognized
+  },
+  "threatModel": {                     // THREAT_MODEL.md, checked in quality (report only)
+    "enabled": true,                   // default: true
+    "path": "THREAT_MODEL.md"
   }
 }
 ```

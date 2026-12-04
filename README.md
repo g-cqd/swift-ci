@@ -343,6 +343,7 @@ From a machine that is not the Mac (the owner's development VM, arm64 Linux), th
   changed (`SWIFT_CI_FAMILY_CACHE=off` builds in the worktree, as before). On the VM, a repin of two stale members took 77 s with the cache, 276 s without
   (single runs).
 - `SWIFT_CI_FAMILY_TOOLCHAIN_BIN=<a toolchain's usr/bin>` puts one installed toolchain first on the PATH for every member, whatever its `.swift-version`
+- `SWIFT_CI_FAMILY_BUILD_JOBS=<n>` passes `-j n` to every gate's `swift build`, for a host whose memory cannot hold one compiler per core
   asks swiftly for.
 - `SWIFT_CI_FAMILY_QUALITY=always|off|when-swift-ci-moves` (the default): a repin leaves sources as they are, so the quality step can differ only when the tools
   do, that is when swift-ci's own pin moves.

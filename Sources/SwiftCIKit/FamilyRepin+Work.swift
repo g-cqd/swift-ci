@@ -241,6 +241,12 @@ extension FamilyRepin {
             return nil
         }
         var command = ["swift", "build"]
+        // SWIFT_CI_FAMILY_BUILD_JOBS caps the gate's compile jobs (`-j N`): on a small host, one swift-frontend per
+        // core can run it out of memory (swift-syntax's largest modules take 1.5 to 2 GB each).
+        if let text = ProcessInfo.processInfo.environment["SWIFT_CI_FAMILY_BUILD_JOBS"], let jobs = Int(text), jobs > 0
+        {
+            command += ["-j", String(jobs)]
+        }
         if let scratch { command += ["--scratch-path", scratch.appendingPathComponent(member.name).path] }
         if let cachePath { command += ["--cache-path", cachePath.path] }
         return command

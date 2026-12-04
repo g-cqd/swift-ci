@@ -31,11 +31,11 @@ public enum CoverageDrift {
     }
 
     /// The files that configure what the checks cover (a pattern without `/` matches in any directory).
-    static let controlling = [
-        ".ci/**", ".github/workflows/**", ".github/codeql/**", ".semgrepignore", ".swiftlint.yml", ".swift-format",
-        ".periphery.yml", ".dolly*", ".deadwood*", ".fcheck*", ".arcleak*", ".litmus*", "*suppressions*.txt"
-    ]
-    .map(Glob.init)
+    static let controlling = """
+        .ci/** .github/workflows/** .github/codeql/** .semgrepignore .swiftlint.yml .swift-format .periphery.yml
+        .dolly* .deadwood* .fcheck* .arcleak* .litmus* *suppressions*.txt
+        """
+        .split(whereSeparator: \.isWhitespace).map { Glob(String($0)) }
 
     /// Suppression comments: the family analyzers' (`@dl:` dolly, `@dw:` deadwood, `@fc:` fcheck, `@al:` arcleak,
     /// `@lm:` litmus, by short or full name) and the third-party ones the family uses.

@@ -25,17 +25,14 @@ extension Advisories {
         public var declaration: Declaration
         /// The lowest admitted version found affected.
         public var admitted: String
-        public var id: String
-        public var severity: String
-        public var summary: String
-        public var range: String
-        public var patched: String?
-        public var url: String
+        public var advisory: Advisory
+        /// The advisory's range that holds `admitted`.
+        public var range: Advisory.Range
 
         public var description: String {
-            let fix = patched.map { "; raise the lower bound to \($0)" } ?? "; no fixed version"
+            let fix = range.patched.map { "; raise the lower bound to \($0)" } ?? "; no fixed version"
             return "\(declaration.file):\(declaration.line): \(declaration.location) admits \(admitted), affected by"
-                + " \(id) \(severity) [\(range)]: \(summary)\(fix) \(url)"
+                + " \(advisory.id) \(advisory.severity) [\(range.range)]: \(advisory.summary)\(fix) \(advisory.url)"
         }
     }
 
@@ -87,16 +84,7 @@ extension Advisories {
                     for range in advisory.ranges {
                         guard let admitted = lowestAdmitted(declaration, affected: range.range) else { continue }
                         findings.append(
-                            RangeFinding(
-                                declaration: declaration,
-                                admitted: admitted,
-                                id: advisory.id,
-                                severity: advisory.severity,
-                                summary: advisory.summary,
-                                range: range.range,
-                                patched: range.patched,
-                                url: advisory.url
-                            )
+                            RangeFinding(declaration: declaration, admitted: admitted, advisory: advisory, range: range)
                         )
                         break
                     }

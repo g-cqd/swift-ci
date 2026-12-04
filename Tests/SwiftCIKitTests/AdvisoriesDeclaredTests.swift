@@ -76,7 +76,7 @@ struct AdvisoriesDeclaredTests {
             source: source
         )
         #expect(
-            findings.map(\.id)
+            findings.map(\.advisory.id)
                 == Array(repeating: ["GHSA-c24m-vphm-p22w", "GHSA-rch3-xxjq-365j", "GHSA-9m44-rr2w-ppp7"], count: 2)
                 .flatMap { $0 }
         )

@@ -39,3 +39,17 @@ struct RepositoryGovernanceTests {
         #expect(!RepositoryGovernance.bannedSwiftRegexFindings(in: bad).isEmpty)
     }
 }
+
+@Suite
+struct HygieneStepPlanningTests {
+    @Test func `HygieneConfig round-trips JSON and plans a hygiene quality step`() throws {
+        let json = #"{"adr":true,"noRecursion":true,"noSwiftRegex":true,"sourceStructure":false,"repoHygiene":true}"#
+        let decoded = try JSONDecoder().decode(HygieneConfig.self, from: Data(json.utf8))
+        #expect(decoded.adr == true)
+        #expect(decoded.noRecursion == true)
+        #expect(decoded.noSwiftRegex == true)
+        #expect(decoded.sourceStructure == false)
+        #expect(decoded.repoHygiene == true)
+        #expect(decoded.hasAnyCheck)
+    }
+}

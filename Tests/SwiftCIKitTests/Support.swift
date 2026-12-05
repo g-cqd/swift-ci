@@ -48,6 +48,7 @@ func commandLines(_ steps: [Step]) -> [String] {
             case .archive(let executable, let os, _): "archive \(executable) \(os.rawValue)"
             case .file(let path, _): "write \(path)"
             case .discipline(let discipline): "discipline " + discipline.shipped.joined(separator: " ")
+            case .hygiene: "hygiene"
             case .dependabot: "dependabot"
             case .licenses: "licenses"
             case .threatModel: "threat-model"

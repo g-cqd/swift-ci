@@ -166,6 +166,8 @@ public struct Configuration: Codable, Sendable, Equatable {
         }
         /// Rules beyond formatting for a shipped library (``Discipline``); nil (the default) runs none.
         public var discipline: Discipline?
+        /// Centralized repository governance gates (``HygieneConfig``); nil runs none.
+        public var hygiene: HygieneConfig?
         /// Files the formatters skip (fixtures written to be badly formatted, generated code).
         public var exclude: [String] = ["**/Fixtures/**", "**/Generated/**", ".build/**"]
 

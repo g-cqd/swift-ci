@@ -188,37 +188,14 @@ func main() throws {
             let checkADR =
                 arguments.flags.contains("--adr")
                 || (!checkRecursion && !checkRegex && !checkStructure && !checkHygiene)
-            var problems: [String] = []
-            if checkADR { problems += RepositoryGovernance.checkADRs(in: root) }
-            if checkHygiene {
-                let paths = RepositoryHygiene.trackedPaths(in: root)
-                problems += RepositoryHygiene.problems(
-                    paths: paths,
-                    size: {
-                        (try? FileManager.default.attributesOfItem(atPath: root.appending(path: $0).path)[.size] as? Int)
-                    },
-                    text: { try? String(contentsOf: root.appending(path: $0), encoding: .utf8) }
-                )
-            }
-            if checkRecursion || checkRegex || checkStructure {
-                let sourcesDir = root.appending(path: "Sources")
-                var swiftFiles: [(name: String, text: String)] = []
-                if let e = FileManager.default.enumerator(atPath: sourcesDir.path) {
-                    for case let rel as String in e where rel.hasSuffix(".swift") {
-                        let full = sourcesDir.appending(path: rel)
-                        if let text = try? String(contentsOf: full, encoding: .utf8) {
-                            swiftFiles.append(("Sources/\(rel)", text))
-                        }
-                    }
-                }
-                if checkRecursion { problems += RepositoryGovernance.recursionFindings(swift: swiftFiles) }
-                if checkRegex { problems += RepositoryGovernance.bannedSwiftRegexFindings(in: swiftFiles) }
-                if checkStructure {
-                    problems += SourceStructure.problems(
-                        in: swiftFiles.map { (URL(fileURLWithPath: $0.name).lastPathComponent, $0.text) }
-                    )
-                }
-            }
+            let config = HygieneConfig(
+                adr: checkADR,
+                noRecursion: checkRecursion,
+                noSwiftRegex: checkRegex,
+                sourceStructure: checkStructure,
+                repoHygiene: checkHygiene
+            )
+            let problems = config.evaluate(in: root)
             for problem in problems { print(problem) }
             exit(problems.isEmpty ? 0 : 1)
         case "research":

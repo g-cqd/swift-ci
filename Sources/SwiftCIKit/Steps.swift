@@ -39,6 +39,8 @@ public enum Step: Sendable, Equatable {
     case file(path: String, contents: String)
     /// The shipped-library and test-tree rules (``Discipline``).
     case discipline(Discipline)
+    /// Repository governance checks (``HygieneConfig``).
+    case hygiene(HygieneConfig)
     /// `.github/dependabot.yml` is the one swift-ci writes (``Dependabot``).
     case dependabot(Dependabot)
     /// `THIRD_PARTY_LICENSES.md` is what `Package.resolved` and the license files give (``Licenses``).
@@ -65,6 +67,7 @@ public enum Step: Sendable, Equatable {
             case .archive(let executable, _, _): "Archive \(executable)"
             case .file(let path, _): "Write \(path)"
             case .discipline: "Discipline · Shipped Code & Tests"
+            case .hygiene: "Hygiene · Repository Governance"
             case .dependabot: "Dependabot · Configuration"
             case .licenses: "Dependencies · Licenses"
             case .threatModel: "Security · Threat Model"
@@ -501,6 +504,7 @@ public struct StepPlanner: Sendable {
             }
         }
         if let discipline = configuration.quality.discipline { steps.append(.discipline(discipline)) }
+        if let hygiene = configuration.quality.hygiene, hygiene.hasAnyCheck { steps.append(.hygiene(hygiene)) }
         for name in configuration.quality.analyzers {
             let tool = try lock.tool(named: name)
             guard let base = tool.arguments else { throw SwiftCIError("\(name) is a formatter, not an analyzer") }

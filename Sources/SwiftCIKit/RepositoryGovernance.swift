@@ -156,3 +156,65 @@ public enum RepositoryGovernance {
         return out
     }
 }
+
+/// Declarative repository-governance gates configured under `quality.hygiene` in `.ci/action.json`.
+public struct HygieneConfig: Codable, Sendable, Equatable {
+    public var adr: Bool = false
+    public var noRecursion: Bool = false
+    public var noSwiftRegex: Bool = false
+    public var sourceStructure: Bool = false
+    public var repoHygiene: Bool = false
+
+    public init(
+        adr: Bool = false,
+        noRecursion: Bool = false,
+        noSwiftRegex: Bool = false,
+        sourceStructure: Bool = false,
+        repoHygiene: Bool = false
+    ) {
+        self.adr = adr
+        self.noRecursion = noRecursion
+        self.noSwiftRegex = noSwiftRegex
+        self.sourceStructure = sourceStructure
+        self.repoHygiene = repoHygiene
+    }
+
+    public var hasAnyCheck: Bool {
+        adr || noRecursion || noSwiftRegex || sourceStructure || repoHygiene
+    }
+
+    public func evaluate(in root: URL) -> [String] {
+        var problems: [String] = []
+        if adr { problems += RepositoryGovernance.checkADRs(in: root) }
+        if repoHygiene {
+            let paths = RepositoryHygiene.trackedPaths(in: root)
+            problems += RepositoryHygiene.problems(
+                paths: paths,
+                size: {
+                    try? FileManager.default.attributesOfItem(atPath: root.appending(path: $0).path)[.size] as? Int
+                },
+                text: { try? String(contentsOf: root.appending(path: $0), encoding: .utf8) }
+            )
+        }
+        if noRecursion || noSwiftRegex || sourceStructure {
+            let sourcesDir = root.appending(path: "Sources")
+            var swiftFiles: [(name: String, text: String)] = []
+            if let e = FileManager.default.enumerator(atPath: sourcesDir.path) {
+                for case let rel as String in e where rel.hasSuffix(".swift") {
+                    let full = sourcesDir.appending(path: rel)
+                    if let text = try? String(contentsOf: full, encoding: .utf8) {
+                        swiftFiles.append(("Sources/\(rel)", text))
+                    }
+                }
+            }
+            if noRecursion { problems += RepositoryGovernance.recursionFindings(swift: swiftFiles) }
+            if noSwiftRegex { problems += RepositoryGovernance.bannedSwiftRegexFindings(in: swiftFiles) }
+            if sourceStructure {
+                problems += SourceStructure.problems(
+                    in: swiftFiles.map { (URL(fileURLWithPath: $0.name).lastPathComponent, $0.text) }
+                )
+            }
+        }
+        return problems
+    }
+}

@@ -176,6 +176,11 @@ public struct Executor {
             case .discipline(let discipline):
                 if dryRun { return print("discipline: \(discipline.shipped.joined(separator: " "))") }
                 try check(discipline)
+            case .hygiene(let hygiene):
+                if dryRun { return print("hygiene") }
+                let problems = hygiene.evaluate(in: root)
+                for problem in problems { print(problem) }
+                if !problems.isEmpty { throw SwiftCIError("hygiene: \(problems.count) problem(s)") }
             case .archive(let executable, let os, let signing):
                 if dryRun { return print("archive \(executable) into \(Paths.distribution)") }
                 try archive(executable, os: os, signing: signing)

@@ -65,7 +65,11 @@ runs:
         rm -f "$post_install"
         "$SWIFTLY_BIN/swiftly" install --use "$SWIFT_VERSION" --assume-yes --post-install-file "$post_install"
         if [ -f "$post_install" ]; then
-          bash "$post_install"
+          if [ "$(id -u)" -ne 0 ] && command -v sudo > /dev/null 2>&1; then
+            sudo bash "$post_install"
+          else
+            bash "$post_install"
+          fi
         fi
 
         location="$("$SWIFTLY_BIN/swiftly" use --print-location)"

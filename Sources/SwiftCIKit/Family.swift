@@ -38,8 +38,7 @@ public struct Family: Sendable {
         var members: [Member] = []
         for name in names where !name.hasPrefix(".") {
             let path = root.appendingPathComponent(name)
-            guard FileManager.default.fileExists(atPath: path.appendingPathComponent(".git").path),
-                FileManager.default.fileExists(atPath: path.appendingPathComponent("Package.swift").path)
+            guard FileManager.default.fileExists(atPath: path.appendingPathComponent(".git").path)
             else { continue }
             // A repository with no `origin/main` (kept local, never published) has nothing to repin from: not a member.
             guard
@@ -56,6 +55,7 @@ public struct Family: Sendable {
                 continue
             }
             let manifests = listed.split(separator: "\n").map(String.init).filter(isManifest)
+            guard !manifests.isEmpty else { continue }
             var pins: [FamilyManifest.Pin] = []
             var siblings: [String] = []
             for manifest in manifests {

@@ -1,6 +1,7 @@
 import Foundation
-import SwiftCIKit
 import Testing
+
+@testable import SwiftCIKit
 
 @Suite
 struct RepositoryGovernanceTests {
@@ -61,5 +62,15 @@ struct HygieneStepPlanningTests {
             .write(to: dir.appending(path: ".ci/action.json"))
         let loaded = try Configuration.load(root: dir)
         #expect(loaded.quality.hygiene == HygieneConfig(adr: true, noRecursion: true))
+    }
+}
+
+@Suite
+struct FamilyNestedManifestTests {
+    @Test func `Family.isManifest matches nested Package.swift while ignoring Tests and Fixtures`() {
+        #expect(Family.isManifest("Package.swift"))
+        #expect(Family.isManifest("Packages/AtelierCore/Package.swift"))
+        #expect(Family.isManifest("Apps/GitDiffViewer/Package.swift"))
+        #expect(!Family.isManifest("Tests/Fixtures/Package.swift"))
     }
 }

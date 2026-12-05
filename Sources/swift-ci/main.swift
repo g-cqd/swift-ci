@@ -213,7 +213,11 @@ func main() throws {
                 }
                 if checkRecursion { problems += RepositoryGovernance.recursionFindings(swift: swiftFiles) }
                 if checkRegex { problems += RepositoryGovernance.bannedSwiftRegexFindings(in: swiftFiles) }
-                if checkStructure { problems += SourceStructure.problems(in: swiftFiles) }
+                if checkStructure {
+                    problems += SourceStructure.problems(
+                        in: swiftFiles.map { (URL(fileURLWithPath: $0.name).lastPathComponent, $0.text) }
+                    )
+                }
             }
             for problem in problems { print(problem) }
             exit(problems.isEmpty ? 0 : 1)

@@ -445,7 +445,11 @@ jobs:
             echo "tag=" >> "$GITHUB_OUTPUT"
             exit 0
           fi
-          gh release download "$tag" --repo "$REPOSITORY" --dir "$dir" --pattern '*-linux-*.tar.gz' --pattern '*.sbom.cdx.json'
+          if ! gh release download "$tag" --repo "$REPOSITORY" --dir "$dir" --pattern '*-linux-*.tar.gz' --pattern '*.sbom.cdx.json' 2> /dev/null; then
+            echo "Latest release ($tag) has no Linux tarball or SBOM assets to scan." >> "$GITHUB_STEP_SUMMARY"
+            echo "tag=" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
           echo "tag=$tag" >> "$GITHUB_OUTPUT"
       - name: Artifacts · Inventory Runtime Libraries
         if: ${{ steps.release.outputs.tag != '' }}

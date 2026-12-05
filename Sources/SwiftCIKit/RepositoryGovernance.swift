@@ -64,51 +64,9 @@ public enum RepositoryGovernance {
         return adrProblems(in: records)
     }
 
-    /// Heuristic scan for direct or mutual recursion in Swift sources (explicit DFS stack, no recursion).
+    /// Heuristic scan for direct or mutual recursion in Swift sources (delegates to ``RecursionScan``).
     public static func recursionFindings(swift: [(name: String, text: String)]) -> [String] {
-        var edges: [String: Set<String>] = [:]
-        var files: [String: String] = [:]
-        for source in swift {
-            for def in swiftDefinitions(in: source.text, file: source.name) {
-                edges[def.key, default: []].formUnion(def.calls)
-                files[def.key] = def.file
-            }
-        }
-        let known = Set(edges.keys)
-        var reported: Set<String> = []
-        var problems: [String] = []
-        var finished: Set<String> = []
-        for start in edges.keys.sorted() where !finished.contains(start) {
-            var stack: [(node: String, pending: [String])] = [
-                (start, (edges[start] ?? []).intersection(known).sorted())
-            ]
-            var path = [start]
-            var onPath: Set<String> = [start]
-            while var top = stack.popLast() {
-                guard let next = top.pending.popLast() else {
-                    finished.insert(top.node)
-                    onPath.remove(top.node)
-                    path.removeLast()
-                    continue
-                }
-                stack.append(top)
-                if onPath.contains(next) {
-                    if let idx = path.firstIndex(of: next) {
-                        let cycle = Array(path[idx...]) + [next]
-                        let sig = cycle.joined(separator: " -> ")
-                        if reported.insert(sig).inserted {
-                            let file = files[next] ?? "?"
-                            problems.append("\(file): recursion cycle \(sig)")
-                        }
-                    }
-                } else if !finished.contains(next) {
-                    onPath.insert(next)
-                    path.append(next)
-                    stack.append((next, (edges[next] ?? []).intersection(known).sorted()))
-                }
-            }
-        }
-        return problems
+        RecursionScan.findings(swift: swift, go: [])
     }
 
     /// Flags `Regex(` / `import _StringProcessing` in Swift production sources (outside comments and strings).
@@ -145,59 +103,6 @@ public enum RepositoryGovernance {
             }
         }
         return fields
-    }
-
-    private struct Definition {
-        let key: String
-        let file: String
-        let calls: Set<String>
-    }
-
-    private static func swiftDefinitions(in text: String, file: String) -> [Definition] {
-        let cleaned = stripCommentsAndStrings(text)
-        let tokens = tokenize(cleaned)
-        var defs: [Definition] = []
-        var i = 0
-        while i < tokens.count {
-            guard tokens[i] == "func", i + 1 < tokens.count else {
-                i += 1
-                continue
-            }
-            let name = tokens[i + 1]
-            var j = i + 2
-            while j < tokens.count && tokens[j] != "{" { j += 1 }
-            guard j < tokens.count else { break }
-            var depth = 0
-            let bodyStart = j + 1
-            while j < tokens.count {
-                if tokens[j] == "{" {
-                    depth += 1
-                } else if tokens[j] == "}" {
-                    depth -= 1
-                    if depth == 0 { break }
-                }
-                j += 1
-            }
-            let body = tokens[bodyStart ..< min(j, tokens.count)]
-            var calls: Set<String> = []
-            for k in body.indices {
-                let next = body.index(after: k)
-                guard next < body.endIndex, body[next] == "(" else { continue }
-                let tok = body[k]
-                guard let first = tok.first, first.isLetter || first == "_" else { continue }
-                let prev = k > body.startIndex ? body[body.index(before: k)] : nil
-                if prev == "." {
-                    let prev2 =
-                        k > body.index(after: body.startIndex)
-                        ? body[body.index(k, offsetBy: -2)] : nil
-                    if prev2 != "self" && prev2 != "Self" { continue }
-                }
-                calls.insert(tok)
-            }
-            defs.append(Definition(key: name, file: file, calls: calls))
-            i = j + 1
-        }
-        return defs
     }
 
     private static func stripCommentsAndStrings(_ text: String) -> String {
@@ -249,23 +154,5 @@ public enum RepositoryGovernance {
             i += 1
         }
         return out
-    }
-
-    private static func tokenize(_ text: String) -> [String] {
-        var tokens: [String] = []
-        var current = ""
-        for ch in text {
-            if ch.isLetter || ch.isNumber || ch == "_" {
-                current.append(ch)
-            } else {
-                if !current.isEmpty {
-                    tokens.append(current)
-                    current = ""
-                }
-                if !ch.isWhitespace { tokens.append(String(ch)) }
-            }
-        }
-        if !current.isEmpty { tokens.append(current) }
-        return tokens
     }
 }

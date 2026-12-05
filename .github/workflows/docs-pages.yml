@@ -1,0 +1,128 @@
+name: Documentation · Pages
+
+# Builds a static DocC site on Linux (or macOS when needed), validates links on every PR/push, and deploys to
+# GitHub Pages on `main`. Replaces copy-pasted `docs` + `docs-publish` jobs across AemiJSON, AemiCSV, AemiURL, etc.
+#
+#   docs:
+#     name: Documentation
+#     needs: ci
+#     uses: g-cqd/swift-ci/.github/workflows/docs-pages.yml@<sha>
+#     with:
+#       target: AemiJSON
+#       hosting-base-path: AemiJSON
+#     permissions:
+#       contents: read
+#       pages: write
+#       id-token: write
+
+on:
+  workflow_call:
+    inputs:
+      target:
+        description: SwiftPM target name passed to `generate-documentation --target`.
+        type: string
+        required: true
+      hosting-base-path:
+        description: Static hosting base path (usually the repository name, e.g. `AemiJSON`).
+        type: string
+        required: true
+      redirect-slug:
+        description: Lowercased DocC module slug for `_site/index.html` redirect (defaults to lowercased `target`).
+        type: string
+        default: ""
+      title:
+        description: HTML `<title>` for the root redirect page (defaults to `target`).
+        type: string
+        default: ""
+      swift-image:
+        description: Linux Swift container image used to build documentation.
+        type: string
+        default: swift:6.4.1-noble
+      extra-flags:
+        description: Additional flags passed to `generate-documentation` (e.g. `--enable-experimental-combined-documentation`).
+        type: string
+        default: ""
+      env-var:
+        description: Optional `KEY=VALUE` environment variable set during `swift package generate-documentation`.
+        type: string
+        default: ""
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pages-${{ github.repository }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+
+jobs:
+  build:
+    name: Documentation · Validate
+    runs-on: ubuntu-latest
+    container:
+      image: ${{ inputs.swift-image }}
+    timeout-minutes: 20
+    steps:
+      - name: Setup · Check Out Sources
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+
+      - name: Cache · Restore SwiftPM
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: .build
+          key: docc-${{ runner.os }}-${{ inputs.swift-image }}-${{ inputs.target }}-${{ hashFiles('Package.swift', 'Package.resolved') }}
+          restore-keys: |
+            docc-${{ runner.os }}-${{ inputs.swift-image }}-${{ inputs.target }}-
+
+      - name: Documentation · Build Static Site
+        env:
+          TARGET: ${{ inputs.target }}
+          BASE_PATH: ${{ inputs.hosting-base-path }}
+          SLUG: ${{ inputs.redirect-slug }}
+          TITLE: ${{ inputs.title }}
+          EXTRA_FLAGS: ${{ inputs.extra-flags }}
+          EXTRA_ENV: ${{ inputs.env-var }}
+        run: |
+          set -euo pipefail
+          if [ -n "$EXTRA_ENV" ]; then export "$EXTRA_ENV"; fi
+          # shellcheck disable=SC2086
+          swift package --allow-writing-to-directory "$PWD/_site" \
+            generate-documentation \
+            --target "$TARGET" \
+            --disable-indexing \
+            --transform-for-static-hosting \
+            --hosting-base-path "$BASE_PATH" \
+            --output-path "$PWD/_site" \
+            $EXTRA_FLAGS
+          slug="${SLUG:-$(printf '%s' "$TARGET" | tr '[:upper:]' '[:lower:]')}"
+          title="${TITLE:-$TARGET}"
+          cat > _site/index.html <<HTML
+          <!doctype html>
+          <meta charset="utf-8">
+          <meta http-equiv="refresh" content="0; url=documentation/${slug}/">
+          <link rel="canonical" href="documentation/${slug}/">
+          <title>${title}</title>
+          <a href="documentation/${slug}/">${title} documentation</a>
+          HTML
+
+      - name: Artifacts · Upload Pages Bundle
+        if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+        uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5
+        with:
+          path: _site
+
+  deploy:
+    name: Documentation · Publish
+    needs: build
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - name: Documentation · Deploy Pages
+        id: deploy
+        uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5

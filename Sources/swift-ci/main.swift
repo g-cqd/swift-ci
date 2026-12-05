@@ -77,11 +77,8 @@ struct Arguments {
                 index += 2
             } else if argument.hasPrefix("--") {
                 guard
-                    [
-                        "--dry-run", "--help", "--push", "--heads", "--all", "--write", "--strict", "--adr",
-                        "--no-recursion", "--no-swift-regex", "--source-structure", "--repo-hygiene"
-                    ]
-                    .contains(argument)
+                    "--dry-run --help --push --heads --all --write --strict --adr --no-recursion --no-swift-regex --source-structure --repo-hygiene"
+                        .split(separator: " ").contains(Substring(argument))
                 else {
                     throw SwiftCIError("unknown option \(argument)")
                 }

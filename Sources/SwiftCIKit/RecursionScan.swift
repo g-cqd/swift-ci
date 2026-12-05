@@ -117,10 +117,10 @@ public enum RecursionScan {
     private static func calls(in body: [Unicode.Scalar], language: Language) -> Set<String> {
         var found: Set<String> = []
         var index = 0
-        let keywords: Set<String> = [
-            "if", "while", "switch", "guard", "for", "catch", "return", "func", "init", "case", "defer", "do", "else",
-            "go", "select"
-        ]
+        let keywords = Set(
+            "if while switch guard for catch return func init case defer do else go select".split(separator: " ")
+                .map(String.init)
+        )
         while index < body.count {
             guard isIdentifier(body[index]), index == 0 || !isIdentifier(body[index - 1]) else {
                 index += 1

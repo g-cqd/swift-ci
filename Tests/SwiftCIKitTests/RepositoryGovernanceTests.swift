@@ -1,0 +1,41 @@
+import Foundation
+import SwiftCIKit
+import Testing
+
+@Suite
+struct RepositoryGovernanceTests {
+    @Test func `adrProblems catches duplicate numbers, missing successor, and accepts valid ADRs`() {
+        let valid: [(name: String, text: String)] = [
+            ("0001-first.md", "---\nstatus: superseded\nsuperseded-by: ADR-0002\n---\n"),
+            ("0002-second.md", "---\nstatus: accepted\nsupersedes: ADR-0001\n---\n")
+        ]
+        #expect(RepositoryGovernance.adrProblems(in: valid).isEmpty)
+
+        let broken: [(name: String, text: String)] = [
+            ("bad.md", "---\nstatus: accepted\n---\n"),
+            ("0001-a.md", "---\nstatus: superseded\n---\n"),
+            ("0001-b.md", "---\nstatus: accepted\n---\n")
+        ]
+        let problems = RepositoryGovernance.adrProblems(in: broken)
+        #expect(problems.count >= 3)
+    }
+
+    @Test func `recursionFindings detects direct and mutual recursion and ignores clean code`() {
+        let clean = [("Clean.swift", "func a() { b() }\nfunc b() { }\n")]
+        #expect(RepositoryGovernance.recursionFindings(swift: clean).isEmpty)
+
+        let direct = [("Direct.swift", "func f(_ x: Int) { f(x - 1) }\n")]
+        #expect(!RepositoryGovernance.recursionFindings(swift: direct).isEmpty)
+
+        let mutual = [("Mutual.swift", "func a() { b() }\nfunc b() { a() }\n")]
+        #expect(!RepositoryGovernance.recursionFindings(swift: mutual).isEmpty)
+    }
+
+    @Test func `bannedSwiftRegexFindings catches Regex literals and types while ignoring comments`() {
+        let clean = [("Clean.swift", "// Regex(\"\") is forbidden\nlet ok = \"/abc/\"\n")]
+        #expect(RepositoryGovernance.bannedSwiftRegexFindings(in: clean).isEmpty)
+
+        let bad = [("Bad.swift", "let r = try Regex(\"foo\")\nlet s = \"hi\".firstMatch(of: r)\n")]
+        #expect(!RepositoryGovernance.bannedSwiftRegexFindings(in: bad).isEmpty)
+    }
+}

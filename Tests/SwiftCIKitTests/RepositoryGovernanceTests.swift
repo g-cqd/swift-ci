@@ -52,4 +52,14 @@ struct HygieneStepPlanningTests {
         #expect(decoded.repoHygiene == true)
         #expect(decoded.hasAnyCheck)
     }
+
+    @Test func `Configuration.load accepts quality.hygiene without unknown-key rejection`() throws {
+        let dir = FileManager.default.temporaryDirectory.appending(path: "swift-ci-hygiene-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: dir.appending(path: ".ci"), withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: dir) }
+        try Data(#"{"quality":{"hygiene":{"adr":true,"noRecursion":true}}}"#.utf8)
+            .write(to: dir.appending(path: ".ci/action.json"))
+        let loaded = try Configuration.load(root: dir)
+        #expect(loaded.quality.hygiene == HygieneConfig(adr: true, noRecursion: true))
+    }
 }

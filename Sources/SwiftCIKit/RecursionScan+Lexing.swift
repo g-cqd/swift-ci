@@ -107,10 +107,7 @@ extension RecursionScan {
 
     static func lineStartsDeclaration(after newline: Int, in source: [Unicode.Scalar]) -> Bool {
         let start = skipSpace(newline + 1, source)
-        return [
-            "func", "var", "let", "case", "init", "static", "private", "public", "internal", "enum", "struct",
-            "protocol", "extension"
-        ]
-        .contains { matches($0, at: start, in: source) }
+        let keywords = "func var let case init static private public internal enum struct protocol extension"
+        return keywords.split(separator: " ").contains { matches(String($0), at: start, in: source) }
     }
 }

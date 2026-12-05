@@ -427,6 +427,7 @@ enum Defaults {
         sample.quality.include = []
         sample.quality.local = [""]
         sample.quality.discipline = Discipline()
+        sample.quality.hygiene = HygieneConfig()
         var sampleRelease = Configuration.Release()
         sampleRelease.appleSigning = AppleSigning.Options(identifier: "")
         sample.release = sampleRelease

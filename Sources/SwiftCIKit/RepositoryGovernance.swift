@@ -179,6 +179,15 @@ public struct HygieneConfig: Codable, Sendable, Equatable {
         self.repoHygiene = repoHygiene
     }
 
+    public init(from decoder: any Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        adr = try c.decodeIfPresent(Bool.self, forKey: .adr) ?? false
+        noRecursion = try c.decodeIfPresent(Bool.self, forKey: .noRecursion) ?? false
+        noSwiftRegex = try c.decodeIfPresent(Bool.self, forKey: .noSwiftRegex) ?? false
+        sourceStructure = try c.decodeIfPresent(Bool.self, forKey: .sourceStructure) ?? false
+        repoHygiene = try c.decodeIfPresent(Bool.self, forKey: .repoHygiene) ?? false
+    }
+
     public var hasAnyCheck: Bool {
         adr || noRecursion || noSwiftRegex || sourceStructure || repoHygiene
     }

@@ -420,6 +420,9 @@ struct FamilyRepinTests {
         let fixture = try Fixture()
         // Turn fixture.root into an umbrella repo tracking X and A as submodules, plus an untracked leftover clone "OldX".
         _ = try fixture.git(["init", "-q", "-b", "main"], in: fixture.root)
+        _ = try fixture.git(["config", "user.name", "t"], in: fixture.root)
+        _ = try fixture.git(["config", "user.email", "t@t"], in: fixture.root)
+        _ = try fixture.git(["config", "commit.gpgsign", "false"], in: fixture.root)
         let umbrellaOrigin = fixture.origins.appendingPathComponent("umbrella.git")
         _ = try fixture.git(["init", "-q", "--bare", "-b", "main", umbrellaOrigin.path], in: fixture.origins)
         _ = try fixture.git(["remote", "add", "origin", umbrellaOrigin.path], in: fixture.root)

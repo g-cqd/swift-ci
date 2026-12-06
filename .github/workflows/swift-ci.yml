@@ -258,6 +258,7 @@ jobs:
         uses: ./.swift-ci-src/setup-swift
         with:
           swift-version: ${{ matrix.swift }}
+          for-xcode: ${{ matrix.forXcode }}
       - name: Cache · Compute Identity
         id: key
         env:

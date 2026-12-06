@@ -202,4 +202,18 @@ extension JobNamingTests {
             .plan(event: Event(trigger: .push, ref: ""), changedFiles: nil)
         #expect(!(plan.linux + plan.macOS).contains { $0.id == "fixtures" })
     }
+
+    @Test func `macOS mutation command with swiftly Swift sets forXcode so xcrun resolves it`() throws {
+        let config = try configuration(
+            #"{"swift":{"versions":["6.4.2"],"macOS":"6.4.2"},"commands":[{"id":"mutation","os":"macOS","cadence":["nightly"],"mutation":{}}]}"#
+        )
+        let nightly = try Planner(configuration: config, project: package)
+            .plan(event: Event(trigger: .nightly, ref: ""), changedFiles: nil)
+        let job = try #require(nightly.macOS.first(where: { $0.id == "mutation" }))
+        #expect(job.installSwift && job.forXcode)
+        let push = try Planner(configuration: config, project: package)
+            .plan(event: Event(trigger: .push, ref: ""), changedFiles: nil)
+        let debug = try #require(push.macOS.first(where: { $0.id == CheckID.macOSDebug }))
+        #expect(debug.installSwift && !debug.forXcode)
+    }
 }

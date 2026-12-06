@@ -117,6 +117,8 @@ public struct PlannedJob: Codable, Sendable, Equatable {
     public var swift: String
     /// macOS: install `swift` before the job (it is not the selected Xcode's).
     public var installSwift: Bool
+    /// macOS: expose the installed swift.org toolchain via `TOOLCHAINS` for `xcrun` (e.g. mutation testing via litmus).
+    public var forXcode: Bool = false
     /// macOS: the Xcode to select; empty keeps the runner's.
     public var xcode: String
     /// A failure is reported but does not fail the run.
@@ -290,6 +292,8 @@ public struct Planner: Sendable {
                 container: os == .linux ? swift.image(for: version) : "",
                 swift: version,
                 installSwift: install,
+                forXcode: os == .macOS && install
+                    && configuration.commands.contains(where: { $0.id == id && $0.mutation != nil }),
                 xcode: os == .macOS ? (swift.xcode ?? "") : "",
                 advisory: entry.advisory,
                 cache: "swift-ci-\(os.rawValue)-\(id)-\(version)",

@@ -133,6 +133,10 @@ public let raceSuppressions = """
     race:Subprocess12Registration
     race:Subprocess37_unregisterProcessDescriptorAndNotify
     race:Subprocess25waitForProcessTermination
+    # swift-ci: AemiHTTP's ZstdContextPool keeps its pooled contexts in a Synchronization.Mutex, which ThreadSanitizer does not model.
+    race:HTTPZstd15ZstdContextPool
+    # swift-ci: AemiMCP's MCPConnection keeps its request/outbound state in a Synchronization.Mutex, which ThreadSanitizer does not model.
+    race:AemiMCP13MCPConnection
 
     """
 

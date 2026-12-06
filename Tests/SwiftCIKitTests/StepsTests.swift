@@ -57,6 +57,8 @@ struct StepsTests {
             ]
         )
         #expect(raceSuppressions.contains("race:AemiKernel14ByteBufferPool\n"))
+        #expect(raceSuppressions.contains("race:HTTPZstd15ZstdContextPool\n"))
+        #expect(raceSuppressions.contains("race:AemiMCP13MCPConnection\n"))
         #expect(raceSuppressions.contains("race:Subprocess25waitForProcessTermination\n"))
         #expect(
             try steps(CheckID.macOSThread) == [

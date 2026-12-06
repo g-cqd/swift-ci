@@ -75,6 +75,7 @@ jobs:
             docc-${{ runner.os }}-${{ inputs.swift-image }}-${{ inputs.target }}-
 
       - name: Documentation · Build Static Site
+        shell: bash
         env:
           TARGET: ${{ inputs.target }}
           BASE_PATH: ${{ inputs.hosting-base-path }}

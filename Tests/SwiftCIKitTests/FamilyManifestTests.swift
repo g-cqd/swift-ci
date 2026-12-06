@@ -83,4 +83,25 @@ struct FamilyManifestTests {
         #expect(fixed.contains(remote) && fixed.contains(local))
         #expect(fixed.count == resolved.count + 1, "only the one kind changes")
     }
+
+    @Test func versionPinsAreReadAndRewritten() {
+        let versioned = """
+            .package(url: "https://github.com/g-cqd/Aemi.git", from: "0.1.0"),
+            .package(url: "https://github.com/g-cqd/AemiJSON.git", exact: "0.2.0"),
+            .package(url: "https://github.com/g-cqd/AemiHTTP.git", revision: "\(Self.old)"),
+            """
+        let pins = FamilyManifest.pins(in: versioned)
+        #expect(pins.map(\.package) == ["aemi", "aemijson", "aemihttp"])
+        #expect(pins.map(\.kind) == [.from, .exact, .revision])
+        #expect(pins.map(\.revision) == ["0.1.0", "0.2.0", Self.old])
+
+        let migrated = FamilyManifest.rewritingVersions(
+            versioned,
+            to: ["aemi": "0.1.1", "aemihttp": "0.1.0"],
+            kind: .from
+        )
+        #expect(migrated.contains(#"Aemi.git", from: "0.1.1""#))
+        #expect(migrated.contains(#"AemiJSON.git", exact: "0.2.0""#))
+        #expect(migrated.contains(#"AemiHTTP.git", from: "0.1.0""#))
+    }
 }

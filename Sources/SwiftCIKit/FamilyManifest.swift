@@ -1,18 +1,35 @@
 /// The family's pins in a manifest or a workflow (`swift-ci family`): the g-cqd and Aemi-Studio packages a `Package.swift` requires
-/// by exact revision, and the swift-ci commit a workflow uses. Read and rewritten as text, so a repin changes only the revisions.
+/// by exact revision or semantic version (`from:` / `exact:`), and the swift-ci commit a workflow uses. Read and rewritten as text,
+/// so a repin changes only the requirement values.
 public enum FamilyManifest {
-    /// One package a manifest pins: its repository's name as written, the owner, and the revision.
+    /// How a `Package.swift` pins a family dependency.
+    public enum PinKind: String, Equatable, Sendable {
+        case revision
+        case from
+        case exact
+    }
+
+    /// One package a manifest pins: its repository's name as written, the owner, the requirement kind, and its value.
     public struct Pin: Equatable, Sendable {
         public let owner: String
         public let repository: String
         public let revision: String
+        public let kind: PinKind
+
         /// The repository's name in the case SwiftPM compares identities in.
         public var package: String { repository.lowercased() }
+
+        public init(owner: String, repository: String, revision: String, kind: PinKind = .revision) {
+            self.owner = owner
+            self.repository = repository
+            self.revision = revision
+            self.kind = kind
+        }
     }
 
     // Typed Swift 6 Regex literals (computed so no global mutable state under StrictConcurrency, zero NSRegularExpression/ICU).
-    private static var edge: Regex<(Substring, Substring, Substring, Substring?, Substring)> {
-        /\.package\(\s*url:\s*"https:\/\/github\.com\/(g-cqd|Aemi-Studio)\/([^\/"]+?)(\.git)?"\s*,\s*revision:\s*"([0-9a-f]{40})"/
+    private static var edge: Regex<(Substring, Substring, Substring, Substring?, Substring, Substring)> {
+        /\.package\(\s*url:\s*"https:\/\/github\.com\/(g-cqd|Aemi-Studio)\/([^\/"]+?)(\.git)?"\s*,\s*(revision|from|exact):\s*"([0-9a-f]{40}|\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?)"/
     }
     private static var sibling: Regex<(Substring, Substring)> {
         /\.package\(\s*path:\s*"\.\.\/([^\/"]+)\/?"/
@@ -27,22 +44,42 @@ public enum FamilyManifest {
     /// Whether the patterns compiled (always true for compile-time Swift 6 Regex literals).
     public static var expressionsCompile: Bool { true }
 
-    /// The family packages `text`, a `Package.swift`, requires by exact revision, in order.
+    /// The family packages `text`, a `Package.swift`, requires by revision or version (`from:` / `exact:`), in order.
     public static func pins(in text: String) -> [Pin] {
         var result: [Pin] = []
         for match in text.matches(of: edge) {
-            let (_, owner, repo, _, rev) = match.output
-            result.append(Pin(owner: String(owner), repository: String(repo), revision: String(rev)))
+            let (_, owner, repo, _, rawKind, value) = match.output
+            let kind = PinKind(rawValue: String(rawKind)) ?? .revision
+            result.append(Pin(owner: String(owner), repository: String(repo), revision: String(value), kind: kind))
         }
         return result
     }
 
-    /// `text` with each pin of a package in `revisions` (by ``Pin/package``) moved to its new revision; nothing else changes.
+    /// `text` with each pin of a package in `revisions` (by ``Pin/package``) moved to its new value; nothing else changes.
+    ///
+    /// When `versions` maps a package to a SemVer string (for example `"0.1.0"`), both `from:`/`exact:` and `revision:` pins
+    /// can be updated consistently via ``rewritingVersions(_:to:kind:)``.
     public static func rewriting(_ text: String, to revisions: [String: String]) -> String {
         text.replacing(edge) { match in
-            let (full, _, repo, _, oldRev) = match.output
-            guard let revision = revisions[String(repo).lowercased()] else { return String(full) }
-            return String(full[..<oldRev.startIndex]) + revision + String(full[oldRev.endIndex...])
+            let (full, _, repo, _, _, oldValue) = match.output
+            guard let nextValue = revisions[String(repo).lowercased()] else { return String(full) }
+            return String(full[..<oldValue.startIndex]) + nextValue + String(full[oldValue.endIndex...])
+        }
+    }
+
+    /// `text` with each pin of a package in `versions` (by ``Pin/package``) rewritten to `kind` (`from:` or `exact:`)
+    /// at its SemVer string; nothing else changes.
+    public static func rewritingVersions(
+        _ text: String,
+        to versions: [String: String],
+        kind: PinKind = .from
+    ) -> String {
+        text.replacing(edge) { match in
+            let (full, _, repo, _, oldKind, oldValue) = match.output
+            guard let version = versions[String(repo).lowercased()] else { return String(full) }
+            return String(full[..<oldKind.startIndex]) + kind.rawValue
+                + String(full[oldKind.endIndex ..< oldValue.startIndex]) + version
+                + String(full[oldValue.endIndex...])
         }
     }
 

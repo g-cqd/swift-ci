@@ -72,7 +72,11 @@ public struct Executor {
                     print(note)
                     fflush(nil)
                 }
-                try Shell.run(command.arguments, environment: command.environment, directory: root)
+                try Shell.run(
+                    LinuxCxxHeaders.arguments(command.arguments),
+                    environment: command.environment,
+                    directory: root
+                )
             case .shell(_, let script):
                 if dryRun { return print(script) }
                 try Shell.run(["bash", "-euo", "pipefail", "-c", script], directory: root)

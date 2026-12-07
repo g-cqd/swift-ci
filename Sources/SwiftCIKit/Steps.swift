@@ -30,8 +30,8 @@ public enum Step: Sendable, Equatable {
     case shell(title: String, script: String)
     /// Downloads a locked tool if it is not installed, checks its hash and version.
     case install(ToolLock.Tool)
-    /// Runs an installed tool.
-    case tool(name: String, title: String, arguments: [String])
+    /// Runs an installed tool, with `environment` added to the job's.
+    case tool(name: String, title: String, arguments: [String], environment: [String: String] = [:])
     /// Packages a release-built executable into `.build/swift-ci/dist`, checking its `--version` against the tag
     /// and optionally applying macOS Developer ID signing and notarisation.
     case archive(executable: String, os: OS, signing: AppleSigning.Options? = nil)
@@ -63,7 +63,7 @@ public enum Step: Sendable, Equatable {
             case .run(let command): command.title
             case .shell(let title, _): title
             case .install(let tool): "Install \(tool.name) \(tool.version)"
-            case .tool(_, let title, _): title
+            case .tool(_, let title, _, _): title
             case .archive(let executable, _, _): "Archive \(executable)"
             case .file(let path, _): "Write \(path)"
             case .discipline: "Discipline · Shipped Code & Tests"
@@ -215,7 +215,13 @@ public struct StepPlanner: Sendable {
         let title = command.title ?? command.id
         let baseline = CIFolder.baseline(of: "litmus")
         let verdict = Mutation.verdictArguments(output: mutationOutput, baseline: fileExists(baseline) ? baseline : nil)
-        return try locked("litmus", title: title, mutation.runArguments(output: mutationOutput))
+        let run = Step.tool(
+            name: "litmus",
+            title: title,
+            arguments: mutation.runArguments(output: mutationOutput),
+            environment: Mutation.keptEnvironment(configuration.swift.environment)
+        )
+        return [.install(try lock.tool(named: "litmus")), run]
             + [.tool(name: "litmus", title: "\(title): verdict", arguments: verdict)]
     }
 

@@ -83,10 +83,14 @@ public struct Executor {
             case .install(let tool):
                 if dryRun { return print("install \(tool.name) \(tool.version)") }
                 installed[tool.name] = try install(tool)
-            case .tool(let name, _, let arguments):
-                if dryRun { return print(([name] + arguments).map(ShellCommand.quote).joined(separator: " ")) }
+            case .tool(let name, _, let arguments, let environment):
+                if dryRun {
+                    let assignments = environment.sorted { $0.key < $1.key }
+                        .map { "\($0.key)=\(ShellCommand.quote($0.value))" }
+                    return print((assignments + ([name] + arguments).map(ShellCommand.quote)).joined(separator: " "))
+                }
                 guard let binary = installed[name] else { throw SwiftCIError("\(name) runs before it is installed") }
-                try Shell.run([binary.path] + arguments, directory: root)
+                try Shell.run([binary.path] + arguments, environment: environment, directory: root)
             case .file(let path, let contents):
                 if dryRun { return print("write \(path)") }
                 let url = root.appendingPathComponent(path)

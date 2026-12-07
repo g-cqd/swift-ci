@@ -95,9 +95,11 @@ runs:
         SOURCE: ${{ github.action_path }}
       run: |
         set -euo pipefail
-        swift build -c release --package-path "$SOURCE" --product swift-ci > "$RUNNER_TEMP/swift-ci-build.log" 2>&1 \
+        # Built with swiftly's own choice of toolchain: a job that selected one for xcodebuild has TOOLCHAINS set, and
+        # swiftly refuses to run while it names another (2026-12-07, Aemi's and apple-docs' nightly mutation jobs).
+        env -u TOOLCHAINS swift build -c release --package-path "$SOURCE" --product swift-ci > "$RUNNER_TEMP/swift-ci-build.log" 2>&1 \
           || { cat "$RUNNER_TEMP/swift-ci-build.log"; exit 1; }
-        BIN_DIR="$(swift build -c release --package-path "$SOURCE" --show-bin-path)"
+        BIN_DIR="$(env -u TOOLCHAINS swift build -c release --package-path "$SOURCE" --show-bin-path)"
         test -x "$BIN_DIR/swift-ci"
         printf '%s\n' "$BIN_DIR" >> "$GITHUB_PATH"
     - name: Cache · Save Swift CI

@@ -36,6 +36,13 @@ public struct Mutation: Codable, Sendable, Equatable {
             + (budget.map { ["--budget", String($0)] } ?? []) + ["--output", output]
     }
 
+    /// What litmus is told to keep of the job's environment for the project's builds: the variables the configuration
+    /// sets (`swift.environment`), which a manifest may read. litmus otherwise scrubs them, and a manifest falls back to
+    /// its defaults: Aemi's unmutated build failed its type-check budget so, three nights running (2026-12-04 to 06).
+    static func keptEnvironment(_ environment: [String: String]) -> [String: String] {
+        environment.isEmpty ? [:] : ["LITMUS_KEEP_ENVIRONMENT": environment.keys.sorted().joined(separator: ",")]
+    }
+
     /// `litmus analyze`'s arguments over that run: only a new survivor fails when a baseline exists, every survivor otherwise.
     static func verdictArguments(output: String, baseline: String?) -> [String] {
         ["analyze", ".", "--results", output + "/run.pb"]

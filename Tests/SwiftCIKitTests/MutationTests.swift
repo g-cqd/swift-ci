@@ -37,6 +37,46 @@ struct MutationTests {
         )
     }
 
+    /// The project's builds under litmus read the variables the configuration sets: scrubbed, Aemi's manifest fell back
+    /// to its strictest type-check budget and its unmutated build failed (2026-12-04 to 06).
+    @Test func `litmus keeps the variables the configuration sets for the project's builds`() throws {
+        let json = #"""
+            {"swift": {"environment": {"B_BUDGET": "250", "A_FLAG": "1"}},
+             "commands": [{"id": "m", "os": "macOS", "mutation": {}}]}
+            """#
+        let planner = StepPlanner(
+            configuration: try configuration(json),
+            project: package,
+            lock: .builtIn,
+            mutationOutput: "/tmp/m"
+        )
+        let steps = try planner.steps(for: "m", swiftFiles: [], fileExists: { _ in false })
+        guard case .tool(_, _, let arguments, let environment) = steps[1] else {
+            Issue.record("the second step is not the litmus run: \(steps[1])")
+            return
+        }
+        #expect(arguments.first == "run")
+        #expect(environment == ["LITMUS_KEEP_ENVIRONMENT": "A_FLAG,B_BUDGET"])
+        guard case .tool(_, _, _, let verdict) = steps[2] else {
+            Issue.record("no verdict step")
+            return
+        }
+        #expect(verdict.isEmpty, "the verdict builds nothing")
+
+        let bare = StepPlanner(
+            configuration: try configuration(#"{"commands": [{"id": "m", "os": "macOS", "mutation": {}}]}"#),
+            project: package,
+            lock: .builtIn,
+            mutationOutput: "/tmp/m"
+        )
+        guard case .tool(_, _, _, let none) = try bare.steps(for: "m", swiftFiles: [], fileExists: { _ in false })[1]
+        else {
+            Issue.record("no litmus run step")
+            return
+        }
+        #expect(none.isEmpty)
+    }
+
     @Test func `a mutation command defaults to a copied workspace over every source, with no budget`() throws {
         let command = try configuration(#"{"commands": [{"id": "m", "os": "macOS", "mutation": {}}]}"#).commands[0]
         #expect(command.mutation == Mutation())

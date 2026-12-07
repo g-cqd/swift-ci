@@ -212,12 +212,12 @@ public struct ToolLock: Codable, Sendable, Equatable {
             // Local-only (mutation testing on this machine); macOS arm64 is the only published archive.
             Tool(
                 name: "litmus",
-                version: "1.5.0",
+                version: "1.5.8",
                 archives: [
                     Platform.macOSArm64.rawValue: .init(
                         url:
                             "https://github.com/g-cqd/litmus/releases/download/v{version}/litmus-{version}-macos-arm64.tar.gz",
-                        sha256: "753b0a474327554396c0094a1d60ab7d26f360eb43559a951383fe8e199ac68f"
+                        sha256: "9d8ef7759596df1b38a237f077ad582ac27fed044710d26ba6f234f21a8155e9"
                     )
                 ],
                 binary: "litmus-{version}-{platform}/litmus",

@@ -484,9 +484,9 @@ struct LinuxArm64PlatformTests {
 struct LocalToolLockTests {
     @Test func `litmus is pinned for local mutation testing on macOS only`() throws {
         let litmus = try ToolLock.builtIn.tool(named: "litmus")
-        #expect(litmus.version == "1.5.0")
+        #expect(litmus.version == "1.5.8")
         #expect(litmus.archives.keys.sorted() == [ToolLock.Platform.macOSArm64.rawValue])
-        #expect(litmus.binaryPath(for: .macOSArm64) == "litmus-1.5.0-macos-arm64/litmus")
+        #expect(litmus.binaryPath(for: .macOSArm64) == "litmus-1.5.8-macos-arm64/litmus")
         #expect(litmus.arguments == nil)
     }
 
@@ -495,7 +495,7 @@ struct LocalToolLockTests {
         let litmus = try ToolLock.builtIn.tool(named: "litmus")
         #expect(
             litmus.archives[ToolLock.Platform.macOSArm64.rawValue]?.sha256
-                == "753b0a474327554396c0094a1d60ab7d26f360eb43559a951383fe8e199ac68f"
+                == "9d8ef7759596df1b38a237f077ad582ac27fed044710d26ba6f234f21a8155e9"
         )
         let format = try ToolLock.builtIn.tool(named: "swiftformat")
         #expect(format.version == "0.64.7")

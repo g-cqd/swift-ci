@@ -176,30 +176,30 @@ public struct ToolLock: Codable, Sendable, Equatable {
         return ToolLock(tools: [
             gcqd(
                 "arcleak",
-                "0.21.0",
-                mac: "04f35c1e43d4a2acd586962c9ae472833b082914a9d226e33b0fbcf5ee5cdb2b",
-                linux: "84da7a06902e7f6a0b9fdcd0fd51795c882b0979d3ecbf6e9722c547351c1a27"
+                "0.21.6",
+                mac: "00b3922edcab27d1056e1b2aef17ca8f4a1d37980f3732113f6c4f08f0f115c0",
+                linux: "b0327444be71b087dcf830ad7dc2688c35eeeb67ebaeab1cc57c615f8cc249b9"
             ),
             // arcleak's obligation checks (formerly fcheck 0.4): the same archive, `arcleak obligations`.
             gcqd(
                 "arcleak",
-                "0.21.0",
-                mac: "04f35c1e43d4a2acd586962c9ae472833b082914a9d226e33b0fbcf5ee5cdb2b",
-                linux: "84da7a06902e7f6a0b9fdcd0fd51795c882b0979d3ecbf6e9722c547351c1a27",
+                "0.21.6",
+                mac: "00b3922edcab27d1056e1b2aef17ca8f4a1d37980f3732113f6c4f08f0f115c0",
+                linux: "b0327444be71b087dcf830ad7dc2688c35eeeb67ebaeab1cc57c615f8cc249b9",
                 command: "obligations",
                 as: "arcleak-obligations"
             ),
             gcqd(
                 "deadwood",
-                "0.17.4",
-                mac: "0cf5603d9b35e2c01e4b6c60ce44b910f5eece3f9eb4352349d24e1ff027eb3c",
-                linux: "dcf3611c14e793155202d9e5240bfdb3dfc821f003f0d87b0c3c03970ec2bee1"
+                "0.17.7",
+                mac: "853642e7a34fee42d9bb9a8289192d3520f76e05127a451c2aa18d4bd5564ff4",
+                linux: "c2c50cee3c1b316e58715316ac7e95e98e62eff2b4a7ea5ef39e5f0c1793f143"
             ),
             gcqd(
                 "dolly",
-                "0.15.4",
-                mac: "7910fa2e3a4aced0c0200957117b03584eacd0f2d469d7ff4f35487f5007de76",
-                linux: "89326b72cd9e1ce9f653121951a8a05844a23557a463a64b633d1ee482dd52c9"
+                "0.15.7",
+                mac: "b94613e34179e9d1aafc732acf4dae1a8c1c1e2420a469bbe5a3513a3bc52bfa",
+                linux: "7d60cce8f80209afb30642c97ddfeda1d4dfc449fdb12762e58ef660d987cca6"
             ),
             // fcheck 0.5+ is the former modeler: model checks (`check`) and proof citations.
             gcqd(

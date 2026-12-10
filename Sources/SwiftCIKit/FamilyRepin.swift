@@ -48,17 +48,53 @@ public struct FamilyRepin: @unchecked Sendable {
         family.root.appendingPathComponent(".family-repin").appendingPathComponent(name)
     }
 
-    /// Repins every member whose pins `bumps` (package to revision) and the commits of this run make stale, level by level
+    /// Returns the highest plain SemVer tag (`vX.Y.Z` or `X.Y.Z`, stripped of leading `v`) in `directory`, or `nil`.
+    public static func latestSemVerTag(in directory: URL) -> String? {
+        guard
+            let raw = try? Shell.output(
+                ["git", "tag", "--sort=-v:refname"],
+                directory: directory,
+                quiet: true
+            )
+        else { return nil }
+        for line in raw.split(whereSeparator: \.isNewline) {
+            let trimmed = line.trimmingCharacters(in: .whitespaces)
+            let bare = trimmed.hasPrefix("v") ? String(trimmed.dropFirst()) : trimmed
+            let parts = bare.split(separator: ".", omittingEmptySubsequences: false)
+            if parts.count == 3,
+                parts.allSatisfy({ !$0.isEmpty && $0.allSatisfy(\.isASCII) && $0.allSatisfy(\.isNumber) })
+            {
+                return bare
+            }
+        }
+        return nil
+    }
+
+    /// Repins every member whose pins `bumps` (package to revision or SemVer) and the commits of this run make stale, level by level
     /// (parallelizing independent members inside each level up to `jobs`); returns what it changed in deterministic order.
     public mutating func run(bumps: [String: String]) throws -> [Change] {
         var revisions = Dictionary(uniqueKeysWithValues: bumps.map { ($0.key.lowercased(), $0.value) })
+        var versions: [String: String] = [:]
+        for (pkg, value) in revisions {
+            if !FamilyManifest.isCommitSHA(value) {
+                versions[pkg] = value
+            } else if let member = family.member(pkg), let tag = Self.latestSemVerTag(in: member.path) {
+                versions[pkg] = tag
+            }
+        }
         if push { try requirePushed(revisions) }
         var changes: [Change] = []
 
         for level in family.levels() {
             let work: [(member: Family.Member, moved: [String: String])] = level.compactMap { member in
                 let moved = member.pins.reduce(into: [String: String]()) { acc, pin in
-                    if let revision = revisions[pin.package], revision != pin.revision { acc[pin.package] = revision }
+                    if pin.kind == .revision {
+                        if let rev = revisions[pin.package], FamilyManifest.isCommitSHA(rev), rev != pin.revision {
+                            acc[pin.package] = rev
+                        }
+                    } else if let ver = versions[pin.package], ver != pin.revision {
+                        acc[pin.package] = ver
+                    }
                 }
                 return moved.isEmpty ? nil : (member, moved)
             }
@@ -168,7 +204,7 @@ public struct FamilyRepin: @unchecked Sendable {
 
     /// A pushed run pins only what the remote has.
     private func requirePushed(_ revisions: [String: String]) throws {
-        for (package, revision) in revisions {
+        for (package, revision) in revisions where FamilyManifest.isCommitSHA(revision) {
             guard let member = family.member(package) else {
                 throw SwiftCIError("no member \(package) in \(family.root.path)")
             }
@@ -193,7 +229,10 @@ public struct FamilyRepin: @unchecked Sendable {
         swiftCISource: String?
     ) throws -> String {
         let summary = moved.sorted { $0.key < $1.key }
-            .map { "\(family.member($0.key)?.name ?? $0.key) \($0.value.prefix(7))" }
+            .map {
+                let label = FamilyManifest.isCommitSHA($0.value) ? String($0.value.prefix(7)) : $0.value
+                return "\(family.member($0.key)?.name ?? $0.key) \(label)"
+            }
         log("\(member.name): \(summary.joined(separator: ", "))")
         let tree = Self.worktree(member.name, in: family)
         try Shell.run(["git", "fetch", "-q", "origin"], directory: member.path)

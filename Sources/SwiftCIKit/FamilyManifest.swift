@@ -55,14 +55,25 @@ public enum FamilyManifest {
         return result
     }
 
+    /// Whether `value` is a 40-character lowercase hexadecimal Git commit SHA.
+    public static func isCommitSHA(_ value: String) -> Bool {
+        value.count == 40
+            && value.utf8.allSatisfy { ($0 >= 48 && $0 <= 57) || ($0 >= 97 && $0 <= 102) }
+    }
+
     /// `text` with each pin of a package in `revisions` (by ``Pin/package``) moved to its new value; nothing else changes.
     ///
-    /// When `versions` maps a package to a SemVer string (for example `"0.1.0"`), both `from:`/`exact:` and `revision:` pins
-    /// can be updated consistently via ``rewritingVersions(_:to:kind:)``.
+    /// Type-safe across pin kinds: a 40-char commit SHA only rewrites `revision:` pins, and a SemVer string only rewrites
+    /// `from:` / `exact:` pins. Use ``rewritingVersions(_:to:kind:)`` to convert `revision:` pins into SemVer requirements.
     public static func rewriting(_ text: String, to revisions: [String: String]) -> String {
         text.replacing(edge) { match in
-            let (full, _, repo, _, _, oldValue) = match.output
+            let (full, _, repo, _, rawKind, oldValue) = match.output
             guard let nextValue = revisions[String(repo).lowercased()] else { return String(full) }
+            let kind = PinKind(rawValue: String(rawKind)) ?? .revision
+            let nextIsSHA = isCommitSHA(nextValue)
+            guard (kind == .revision && nextIsSHA) || (kind != .revision && !nextIsSHA) else {
+                return String(full)
+            }
             return String(full[..<oldValue.startIndex]) + nextValue + String(full[oldValue.endIndex...])
         }
     }

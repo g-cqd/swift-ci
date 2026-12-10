@@ -103,5 +103,15 @@ struct FamilyManifestTests {
         #expect(migrated.contains(#"Aemi.git", from: "0.1.1""#))
         #expect(migrated.contains(#"AemiJSON.git", exact: "0.2.0""#))
         #expect(migrated.contains(#"AemiHTTP.git", from: "0.1.0""#))
+
+        // Type-safety guard: a 40-char SHA never corrupts a `from:`/`exact:` pin,
+        // and a SemVer string rewrites `from:`/`exact:` without touching `revision:` pins.
+        let safe = FamilyManifest.rewriting(
+            versioned,
+            to: ["aemi": Self.new, "aemijson": "0.2.5", "aemihttp": Self.new]
+        )
+        #expect(safe.contains(#"Aemi.git", from: "0.1.0""#))
+        #expect(safe.contains(#"AemiJSON.git", exact: "0.2.5""#))
+        #expect(safe.contains(#"AemiHTTP.git", revision: "\#(Self.new)""#))
     }
 }

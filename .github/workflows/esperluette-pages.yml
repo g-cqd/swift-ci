@@ -1,0 +1,101 @@
+name: Esperluette · Pages
+
+# Builds an Esperluette static site on Linux (`swift:6.4.1-noble`), validates it with `SiteAuditor`
+# on every PR and push, and deploys to GitHub Pages on `main`.
+#
+#   pages:
+#     name: Documentation
+#     needs: ci
+#     uses: g-cqd/swift-ci/.github/workflows/esperluette-pages.yml@<sha>
+#     with:
+#       site-directory: DocsSite
+#     permissions:
+#       contents: read
+#       pages: write
+#       id-token: write
+
+on:
+  workflow_call:
+    inputs:
+      site-directory:
+        description: Directory containing the Esperluette site Package.swift (relative to repo root).
+        type: string
+        default: "."
+      executable:
+        description: Executable target name producing the static site.
+        type: string
+        default: Site
+      output-directory:
+        description: Output directory relative to `site-directory`.
+        type: string
+        default: dist
+      swift-image:
+        description: Linux Swift container image used to build the site.
+        type: string
+        default: swift:6.4.1-noble
+      extra-args:
+        description: Additional CLI flags passed to `<executable> build`.
+        type: string
+        default: ""
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pages-${{ github.repository }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+
+jobs:
+  build:
+    name: Esperluette · Build & Audit
+    runs-on: ubuntu-latest
+    container:
+      image: ${{ inputs.swift-image }}
+    timeout-minutes: 25
+    steps:
+      - name: Setup · Check Out Sources
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+
+      - name: Cache · Restore SwiftPM
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ inputs.site-directory }}/.build
+          key: esperluette-pages-${{ runner.os }}-${{ inputs.swift-image }}-${{ inputs.site-directory }}-${{ hashFiles('Package.swift', format('{0}/Package.swift', inputs.site-directory), format('{0}/Package.resolved', inputs.site-directory)) }}
+          restore-keys: |
+            esperluette-pages-${{ runner.os }}-${{ inputs.swift-image }}-${{ inputs.site-directory }}-
+
+      - name: Esperluette · Build Static Site
+        shell: bash
+        working-directory: ${{ inputs.site-directory }}
+        env:
+          EXECUTABLE: ${{ inputs.executable }}
+          OUTPUT_DIR: ${{ inputs.output-directory }}
+          EXTRA_ARGS: ${{ inputs.extra-args }}
+        run: |
+          set -euo pipefail
+          swift build -c release
+          # shellcheck disable=SC2086
+          ".build/release/${EXECUTABLE}" build --output "${OUTPUT_DIR}" $EXTRA_ARGS
+
+      - name: Artifacts · Upload Pages Bundle
+        if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+        uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5.0.0
+        with:
+          path: ${{ inputs.site-directory }}/${{ inputs.output-directory }}
+
+  deploy:
+    name: Esperluette · Publish Pages
+    needs: build
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - name: Esperluette · Deploy Pages
+        id: deploy
+        uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1

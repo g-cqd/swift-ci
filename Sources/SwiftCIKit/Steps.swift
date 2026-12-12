@@ -416,24 +416,64 @@ public struct StepPlanner: Sendable {
 
     func documentation() throws -> [Step] {
         guard let settings = configuration.documentation else { throw SwiftCIError("no documentation configured") }
-        if project.isXcode {
-            return try settings.targets.map { scheme in
-                let destination = configuration.platforms.first?.resolvedDestination ?? "generic/platform=macOS"
-                var arguments = try xcodeBase(scheme: scheme, destination: destination)
-                arguments.insert("docbuild", at: 1)
-                if settings.warningsAsErrors { arguments += ["OTHER_DOCC_FLAGS=--warnings-as-errors"] }
-                return .run(ShellCommand("Documentation of \(scheme)", arguments))
+        var steps: [Step] = []
+        if !settings.targets.isEmpty {
+            if project.isXcode {
+                steps += try settings.targets.map { scheme in
+                    let destination = configuration.platforms.first?.resolvedDestination ?? "generic/platform=macOS"
+                    var arguments = try xcodeBase(scheme: scheme, destination: destination)
+                    arguments.insert("docbuild", at: 1)
+                    if settings.warningsAsErrors { arguments += ["OTHER_DOCC_FLAGS=--warnings-as-errors"] }
+                    return .run(ShellCommand("Documentation of \(scheme)", arguments))
+                }
+            } else {
+                // The package must depend on swift-docc-plugin, which provides `generate-documentation`.
+                var arguments = [
+                    "swift", "package", "--allow-writing-to-directory", Paths.documentation, "generate-documentation"
+                ]
+                for target in settings.targets { arguments += ["--target", target] }
+                if settings.targets.count > 1 { arguments += ["--enable-experimental-combined-documentation"] }
+                arguments += ["--output-path", Paths.documentation]
+                if settings.warningsAsErrors { arguments += ["--warnings-as-errors"] }
+                steps.append(
+                    .run(ShellCommand("Documentation", arguments, environment: configuration.swift.environment))
+                )
             }
         }
-        // The package must depend on swift-docc-plugin, which provides `generate-documentation`.
-        var arguments = [
-            "swift", "package", "--allow-writing-to-directory", Paths.documentation, "generate-documentation"
-        ]
-        for target in settings.targets { arguments += ["--target", target] }
-        if settings.targets.count > 1 { arguments += ["--enable-experimental-combined-documentation"] }
-        arguments += ["--output-path", Paths.documentation]
-        if settings.warningsAsErrors { arguments += ["--warnings-as-errors"] }
-        return [.run(ShellCommand("Documentation", arguments, environment: configuration.swift.environment))]
+        if let ext = settings.appleDocsExtension {
+            steps.append(
+                appleDocsExtensionStep(
+                    ext,
+                    defaultName: settings.targets.first ?? "project",
+                    hasDocCArchive: !settings.targets.isEmpty && !project.isXcode
+                )
+            )
+        }
+        return steps
+    }
+
+    private func appleDocsExtensionStep(
+        _ ext: Configuration.Documentation.AppleDocsExtension,
+        defaultName: String,
+        hasDocCArchive: Bool
+    ) -> Step {
+        let slug = (ext.id ?? defaultName).lowercased().replacingOccurrences(of: " ", with: "-")
+        let outDB = "\(Paths.distribution)/\(slug)-apple-docs.db"
+        var syncArgs = ["apple-docs", "ext", "sync", ".", "--id", slug, "--output", outDB]
+        if ext.includeDependencies { syncArgs.append("--include-deps") }
+        if ext.includeInternal { syncArgs.append("--include-internal") }
+        if ext.mergeDocC && hasDocCArchive { syncArgs += ["--docc-archive", Paths.documentation] }
+        let quotedCmd = syncArgs.map(ShellCommand.quote).joined(separator: " ")
+        let script = """
+            mkdir -p \(ShellCommand.quote(Paths.distribution))
+            \(quotedCmd)
+            if command -v sha256sum >/dev/null 2>&1; then
+                (cd \(ShellCommand.quote(Paths.distribution)) && sha256sum \(ShellCommand.quote("\(slug)-apple-docs.db")) > \(ShellCommand.quote("\(slug)-apple-docs.db.sha256")))
+            else
+                (cd \(ShellCommand.quote(Paths.distribution)) && shasum -a 256 \(ShellCommand.quote("\(slug)-apple-docs.db")) > \(ShellCommand.quote("\(slug)-apple-docs.db.sha256")))
+            fi
+            """
+        return .shell(title: "AppleDocs Extension (\(slug)-apple-docs.db)", script: script)
     }
 
     func archive(os: OS) throws -> [Step] {

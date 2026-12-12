@@ -220,13 +220,40 @@ public struct Configuration: Codable, Sendable, Equatable {
     }
 
     public struct Documentation: Codable, Sendable, Equatable {
-        /// Targets (package) or schemes (Xcode) to document.
+        /// Targets (package) or schemes (Xcode) to document via DocC.
         public var targets: [String]
         /// Fail on a broken link or an undocumented symbol DocC reports.
         public var warningsAsErrors = true
+        /// Optional portable `apple-docs` extension SQLite database produced alongside documentation
+        /// (`apple-docs ext sync . --output .build/swift-ci/dist/<id>-apple-docs.db`).
+        public var appleDocsExtension: AppleDocsExtension?
 
-        public init(targets: [String]) {
+        public struct AppleDocsExtension: Codable, Sendable, Equatable {
+            /// Logical extension identifier (defaults to sanitized project name).
+            public var id: String?
+            /// Include SwiftPM dependencies (`.build/checkouts` and local path dependencies).
+            public var includeDependencies = false
+            /// Include `internal` Swift declarations alongside `public`/`open`/`package`.
+            public var includeInternal = false
+            /// Merge the DocC archive built from `targets` when `targets` is non-empty.
+            public var mergeDocC = true
+
+            public init(
+                id: String? = nil,
+                includeDependencies: Bool = false,
+                includeInternal: Bool = false,
+                mergeDocC: Bool = true
+            ) {
+                self.id = id
+                self.includeDependencies = includeDependencies
+                self.includeInternal = includeInternal
+                self.mergeDocC = mergeDocC
+            }
+        }
+
+        public init(targets: [String] = [], appleDocsExtension: AppleDocsExtension? = nil) {
             self.targets = targets
+            self.appleDocsExtension = appleDocsExtension
         }
     }
 
@@ -403,7 +430,9 @@ enum Defaults {
         var release = try encode(Configuration.Release())
         release["appleSigning?"] = try encode(AppleSigning.Options())
         root["release?"] = release
-        root["documentation?"] = ["warningsAsErrors": true]
+        var documentationTemplate: [String: Any] = ["warningsAsErrors": true]
+        documentationTemplate["appleDocsExtension?"] = try encode(Configuration.Documentation.AppleDocsExtension())
+        root["documentation?"] = documentationTemplate
         var command = try encode(Configuration.Command(id: "", run: ""))
         command["tla?"] = try encode(TLAModels())
         command["git?"] = try [encode(GitFixture(git: "", commit: "", into: ""))]
@@ -431,7 +460,7 @@ enum Defaults {
         var sampleRelease = Configuration.Release()
         sampleRelease.appleSigning = AppleSigning.Options(identifier: "")
         sample.release = sampleRelease
-        sample.documentation = Configuration.Documentation(targets: [])
+        sample.documentation = Configuration.Documentation(targets: [], appleDocsExtension: .init(id: ""))
         sample.commands = [
             Configuration.Command(
                 id: "",

@@ -204,9 +204,9 @@ public struct ToolLock: Codable, Sendable, Equatable {
             // fcheck 0.5+ is the former modeler: model checks (`check`) and proof citations.
             gcqd(
                 "fcheck",
-                "0.11.0",
-                mac: "10c463fa0d935f54dc4e950c0671a165ff6dd4c17f335801ce80b13842bfc43c",
-                linux: "d0da2c3e24e550a87e1ae4bdf74b9598a12c9586d887594a426ca22ee963b6f8",
+                "0.11.3",
+                mac: "37f9d5d8a3ac8c54a42a8068b96e60b627fb67a98f49e653b2daeb4d1ca18671",
+                linux: "e2492aadd8014b8c366f175abf24e75c60599715a5f63ba77a15f7ddbbc762ce",
                 command: "check"
             ),
             // Local-only (mutation testing on this machine); macOS arm64 is the only published archive.

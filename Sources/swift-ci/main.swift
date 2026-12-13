@@ -1,4 +1,5 @@
 import Foundation
+import ProjectKit
 import SwiftCIKit
 
 let usage = """
@@ -67,7 +68,7 @@ struct Arguments {
         let valued: Set<String> = [
             "--root", "--config", "--event", "--ref", "--base", "--github-output", "--tag", "--assets", "--repository",
             "--prefix", "--keep", "--stale-days", "--jobs", "--mode", "--cache-path", "--register", "--family",
-            "--output", "--name", "--release"
+            "--output", "--name", "--release", "--dir"
         ]
         while index < arguments.count {
             let argument = arguments[index]
@@ -77,7 +78,7 @@ struct Arguments {
                 index += 2
             } else if argument.hasPrefix("--") {
                 guard
-                    "--dry-run --help --push --heads --all --write --strict --adr --no-recursion --no-swift-regex --source-structure --repo-hygiene"
+                    "--dry-run --help --push --heads --all --write --strict --adr --no-recursion --no-swift-regex --source-structure --repo-hygiene --fix --next"
                         .split(separator: " ").contains(Substring(argument))
                 else {
                     throw SwiftCIError("unknown option \(argument)")
@@ -343,6 +344,23 @@ func main() throws {
             try executor.run(steps, keepGoing: id == CheckID.quality)
         case "local":
             let (configuration, project, lock) = try context()
+            if arguments.flags.contains("--fix") {
+                let files = try Git.swiftFiles(root: root)
+                if project.formatters.contains(.swiftFormat) {
+                    let targetFiles = configuration.quality.swiftFormatFiles(from: files, for: project)
+                    if !targetFiles.isEmpty {
+                        let args = ["format", "format", "--in-place", "--configuration", ".swift-format"] + targetFiles
+                        if dryRun {
+                            print(ShellCommand("swift-format --in-place", ["swift"] + args))
+                        } else {
+                            let res = try SubprocessRunner.run("swift", arguments: args, workingDirectory: root)
+                            if !res.succeeded {
+                                throw SwiftCIError("swift-format --in-place failed: \(res.stderrString)")
+                            }
+                        }
+                    }
+                }
+            }
             let planner = StepPlanner(configuration: configuration, project: project, lock: lock, root: root.path)
             _ = try Planner(configuration: configuration, project: project)
                 .plan(
@@ -360,6 +378,47 @@ func main() throws {
                     try planner.steps(for: id, swiftFiles: files, fileExists: fileExists, local: true),
                     keepGoing: id == CheckID.quality
                 )
+            }
+        case "lint-target":
+            // Sandbox-safe entry point invoked by SwiftCILintBuildPlugin over a single target's Swift files.
+            let configuration = try Configuration.load(root: root, file: configFile)
+            let basePath =
+                root.standardizedFileURL.path.hasSuffix("/")
+                ? root.standardizedFileURL.path : root.standardizedFileURL.path + "/"
+            let explicit = arguments.positional.map { raw -> String in
+                let std = URL(filePath: raw).standardizedFileURL.path
+                return std.hasPrefix(basePath) ? String(std.dropFirst(basePath.count)) : raw
+            }
+            if let rules = configuration.quality.rules, !rules.isEmpty {
+                let diags = rules.evaluate(in: root, explicitFiles: explicit)
+                for d in diags {
+                    FileHandle.standardError.write(Data((d.description + "\n").utf8))
+                }
+                if !diags.isEmpty { throw SwiftCIError("lint-target: \(diags.count) finding(s)") }
+            }
+            if let stamp = arguments.options["--output"] {
+                try Data("ok\n".utf8).write(to: URL(filePath: stamp))
+            }
+        case "sync-swiftlint":
+            // Projects quality.rules (.forbid regexes) into a SwiftLint custom_rules YAML snippet for editors.
+            let configuration = try Configuration.load(root: root, file: configFile)
+            let yaml = SourceRuleEngine.renderSwiftLintCustomRulesYAML(configuration.quality.rules?.allRules ?? [])
+            if let out = arguments.options["--output"] {
+                try Data(yaml.utf8).write(to: URL(filePath: out))
+            } else {
+                print(yaml, terminator: "")
+            }
+        case "records":
+            // Checks configured record-numbering directories or prints the next 4-digit number (`--next --dir docs/adr`).
+            if arguments.flags.contains("--next") {
+                let dir = arguments.options["--dir"] ?? "docs/adr"
+                print(RecordNumbering.nextFourDigitNumber(in: root, directory: dir))
+            } else {
+                let configuration = try Configuration.load(root: root, file: configFile)
+                let rules = configuration.quality.ratchets?.records ?? []
+                let diags = RecordNumbering.check(in: root, rules: rules)
+                for d in diags { print(d.description) }
+                if !diags.isEmpty { throw SwiftCIError("records: \(diags.count) problem(s)") }
             }
         case "publish":
             let configuration = try Configuration.load(root: root, file: configFile)

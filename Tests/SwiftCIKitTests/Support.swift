@@ -1,4 +1,5 @@
 import Foundation
+import ProjectKit
 import SwiftCIKit
 import Testing
 
@@ -49,6 +50,12 @@ func commandLines(_ steps: [Step]) -> [String] {
             case .file(let path, _): "write \(path)"
             case .discipline(let discipline): "discipline " + discipline.shipped.joined(separator: " ")
             case .hygiene: "hygiene"
+            case .qualityRules(let rules): "quality-rules " + rules.allRules.map(\.id).joined(separator: ",")
+            case .packageGate: "package-gate"
+            case .ratchetGate: "ratchet-gate"
+            case .determinism(_, let config): "determinism " + config.executable
+            case .apiStability: "api-stability"
+            case .formalLean(_, let config): "formal-lean " + config.leanProjects.joined(separator: ",")
             case .dependabot: "dependabot"
             case .licenses: "licenses"
             case .threatModel: "threat-model"

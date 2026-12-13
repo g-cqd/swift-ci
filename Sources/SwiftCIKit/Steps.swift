@@ -41,6 +41,18 @@ public enum Step: Sendable, Equatable {
     case discipline(Discipline)
     /// Repository governance checks (``HygieneConfig``).
     case hygiene(HygieneConfig)
+    /// Declarative `ProjectKit.SourceRules` check (`quality.rules`).
+    case qualityRules(QualityRulesConfig)
+    /// Declarative `ProjectKit.PackageGraph` check (`quality.package`).
+    case packageGate(PackageGateConfig)
+    /// Monotonic ratchets & record numbering (`quality.ratchets`).
+    case ratchetGate(RatchetGateConfig)
+    /// Byte-identical analyzer determinism check (`commands[].determinism`).
+    case determinism(title: String, config: DeterminismConfig)
+    /// Public-API breaking-change check (`commands[].apiStability`).
+    case apiStability(title: String, config: APIStabilityConfig)
+    /// Lean 4 kernel-check step of a `formal` command.
+    case formalLean(title: String, config: FormalConfig)
     /// `.github/dependabot.yml` is the one swift-ci writes (``Dependabot``).
     case dependabot(Dependabot)
     /// `THIRD_PARTY_LICENSES.md` is what `Package.resolved` and the license files give (``Licenses``).
@@ -68,6 +80,12 @@ public enum Step: Sendable, Equatable {
             case .file(let path, _): "Write \(path)"
             case .discipline: "Discipline · Shipped Code & Tests"
             case .hygiene: "Hygiene · Repository Governance"
+            case .qualityRules: "Quality · Source Rules"
+            case .packageGate: "Quality · Package Policy"
+            case .ratchetGate: "Quality · Ratchets & Records"
+            case .determinism(let title, _): title
+            case .apiStability(let title, _): title
+            case .formalLean(let title, _): title
             case .dependabot: "Dependabot · Configuration"
             case .licenses: "Dependencies · Licenses"
             case .threatModel: "Security · Threat Model"
@@ -205,14 +223,35 @@ public struct StepPlanner: Sendable {
         if let models = command.tla { return .tla(title: title, models: models) }
         if let fixtures = command.git { return .git(title: title, fixtures: fixtures) }
         if let comparison = command.benchmark { return .benchmark(title: title, comparison: comparison) }
+        if let det = command.determinism { return .determinism(title: title, config: det) }
+        if let api = command.apiStability { return .apiStability(title: title, config: api) }
         return .shell(title: title, script: command.run)
     }
 
-    /// A command's own job: litmus, installed from the lock and then given its verdict, for a mutation command (they
-    /// never attach to another check); its single step for the rest.
+    /// A command's own job: litmus or formal fcheck/Lean, or its single step for the rest.
     func steps(of command: Configuration.Command, fileExists: (String) -> Bool) throws -> [Step] {
-        guard let mutation = command.mutation else { return [Self.step(command)] }
         let title = command.title ?? command.id
+        if let formal = command.formal {
+            var out: [Step] = []
+            if formal.fcheckVerify || formal.fcheckProofs {
+                out.append(.install(try lock.tool(named: "fcheck")))
+                if formal.fcheckVerify {
+                    out.append(
+                        .tool(name: "fcheck", title: "\(title): fcheck verify", arguments: formal.verifyArguments)
+                    )
+                }
+                if formal.fcheckProofs {
+                    out.append(
+                        .tool(name: "fcheck", title: "\(title): fcheck proofs", arguments: formal.proofsArguments)
+                    )
+                }
+            }
+            if !formal.leanProjects.isEmpty {
+                out.append(.formalLean(title: "\(title): Lean 4", config: formal))
+            }
+            return out
+        }
+        guard let mutation = command.mutation else { return [Self.step(command)] }
         let baseline = CIFolder.baseline(of: "litmus")
         let verdict = Mutation.verdictArguments(output: mutationOutput, baseline: fileExists(baseline) ? baseline : nil)
         let run = Step.tool(
@@ -536,11 +575,7 @@ public struct StepPlanner: Sendable {
         for formatter in project.formatters {
             switch formatter {
                 case .swiftFormat:
-                    let include = configuration.quality.formatted(for: project).map(Glob.init)
-                    let exclude = configuration.quality.exclude.map(Glob.init)
-                    let files = swiftFiles.filter { file in
-                        include.contains { $0.matches(file) } && !exclude.contains { $0.matches(file) }
-                    }
+                    let files = configuration.quality.swiftFormatFiles(from: swiftFiles, for: project)
                     guard !files.isEmpty else { continue }
                     steps.append(.swiftFormat(files: files))
                 case .swiftLint:
@@ -555,6 +590,9 @@ public struct StepPlanner: Sendable {
         }
         if let discipline = configuration.quality.discipline { steps.append(.discipline(discipline)) }
         if let hygiene = configuration.quality.hygiene, hygiene.hasAnyCheck { steps.append(.hygiene(hygiene)) }
+        if let rules = configuration.quality.rules, !rules.isEmpty { steps.append(.qualityRules(rules)) }
+        if let pkg = configuration.quality.package, !pkg.isEmpty { steps.append(.packageGate(pkg)) }
+        if let ratchets = configuration.quality.ratchets, !ratchets.isEmpty { steps.append(.ratchetGate(ratchets)) }
         for name in configuration.quality.analyzers {
             let tool = try lock.tool(named: name)
             guard let base = tool.arguments else { throw SwiftCIError("\(name) is a formatter, not an analyzer") }

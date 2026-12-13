@@ -16,11 +16,23 @@ let package = Package(
     products: [
         .executable(name: "swift-ci", targets: ["swift-ci"]),
         .library(name: "SwiftCIKit", targets: ["SwiftCIKit"]),
-        .plugin(name: "SwiftCIPlugin", targets: ["SwiftCIPlugin"])
+        .plugin(name: "SwiftCIPlugin", targets: ["SwiftCIPlugin"]),
+        .plugin(name: "SwiftCILintBuildPlugin", targets: ["SwiftCILintBuildPlugin"])
+    ],
+    dependencies: [
+        .package(url: "https://github.com/g-cqd/ProjectKit.git", from: "0.1.0")
     ],
     targets: [
-        .target(name: "SwiftCIKit", swiftSettings: settings),
-        .executableTarget(name: "swift-ci", dependencies: ["SwiftCIKit"], swiftSettings: settings),
+        .target(
+            name: "SwiftCIKit",
+            dependencies: [.product(name: "ProjectKit", package: "ProjectKit")],
+            swiftSettings: settings
+        ),
+        .executableTarget(
+            name: "swift-ci",
+            dependencies: ["SwiftCIKit", .product(name: "ProjectKit", package: "ProjectKit")],
+            swiftSettings: settings
+        ),
         .plugin(
             name: "SwiftCIPlugin",
             capability: .command(
@@ -31,9 +43,14 @@ let package = Package(
             ),
             dependencies: ["swift-ci"]
         ),
+        .plugin(
+            name: "SwiftCILintBuildPlugin",
+            capability: .buildTool(),
+            dependencies: ["swift-ci"]
+        ),
         .testTarget(
             name: "SwiftCIKitTests",
-            dependencies: ["SwiftCIKit"],
+            dependencies: ["SwiftCIKit", .product(name: "ProjectKit", package: "ProjectKit")],
             resources: [.copy("Fixtures")],
             swiftSettings: settings
         )

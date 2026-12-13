@@ -1,4 +1,5 @@
 public import Foundation
+internal import ProjectKit
 
 /// Where swift-ci reads a project: `.ci/`, which also holds what the CI needs beside it (a tool lock, baselines, the
 /// scripts of `commands`). Formatter configurations stay at the root, where editors and the tools find them.
@@ -168,8 +169,23 @@ public struct Configuration: Codable, Sendable, Equatable {
         public var discipline: Discipline?
         /// Centralized repository governance gates (``HygieneConfig``); nil runs none.
         public var hygiene: HygieneConfig?
+        /// Declarative source-code rules backed by `ProjectKit.SourceRules` (presets + custom rules); nil runs none.
+        public var rules: QualityRulesConfig?
+        /// Declarative package manifest, layering, pinning, and declared-import gates (`ProjectKit.PackageGraph`).
+        public var package: PackageGateConfig?
+        /// Monotonic metric/suppression ratchets and record-numbering gates (`ProjectKit.RatchetCore`).
+        public var ratchets: RatchetGateConfig?
         /// Files the formatters skip (fixtures written to be badly formatted, generated code).
         public var exclude: [String] = ["**/Fixtures/**", "**/Generated/**", ".build/**"]
+
+        /// Files eligible for `swift-format` after applying `include`/`exclude` globs.
+        public func swiftFormatFiles(from swiftFiles: [String], for project: SwiftCIKit.Project) -> [String] {
+            let includeGlobs = formatted(for: project).map(Glob.init)
+            let excludeGlobs = exclude.map(Glob.init)
+            return swiftFiles.filter { file in
+                includeGlobs.contains { $0.matches(file) } && !excludeGlobs.contains { $0.matches(file) }
+            }
+        }
 
         public init() {}
 
@@ -271,6 +287,12 @@ public struct Configuration: Codable, Sendable, Equatable {
         public var mutation: Mutation?
         /// Benchmarks of this commit compared with the one before instead of a shell command (``BenchmarkComparison``).
         public var benchmark: BenchmarkComparison?
+        /// Byte-identical analyzer determinism check instead of a shell command (``DeterminismConfig``).
+        public var determinism: DeterminismConfig?
+        /// Public-API breaking-change check instead of a shell command (``APIStabilityConfig``).
+        public var apiStability: APIStabilityConfig?
+        /// Unified zero-Z3 `fcheck` + Lean 4 formal verification gate instead of a shell command (``FormalConfig``).
+        public var formal: FormalConfig?
         /// Globs of the files whose change makes a push or a pull request run it (a benchmark when a hot path changed);
         /// empty runs it on every one. Scheduled and dispatched runs always run it.
         public var paths: [String] = []
@@ -299,6 +321,9 @@ public struct Configuration: Codable, Sendable, Equatable {
             git: [GitFixture]? = nil,
             mutation: Mutation? = nil,
             benchmark: BenchmarkComparison? = nil,
+            determinism: DeterminismConfig? = nil,
+            apiStability: APIStabilityConfig? = nil,
+            formal: FormalConfig? = nil,
             paths: [String] = []
         ) {
             self.id = id
@@ -308,6 +333,9 @@ public struct Configuration: Codable, Sendable, Equatable {
             self.git = git
             self.mutation = mutation
             self.benchmark = benchmark
+            self.determinism = determinism
+            self.apiStability = apiStability
+            self.formal = formal
             self.paths = paths
             self.os = os
             self.cadence = cadence
@@ -438,9 +466,23 @@ enum Defaults {
         command["git?"] = try [encode(GitFixture(git: "", commit: "", into: ""))]
         command["mutation?"] = try encode(Mutation())
         command["benchmark?"] = try encode(BenchmarkComparison())
+        command["determinism?"] = try encode(DeterminismConfig())
+        command["apiStability?"] = try encode(APIStabilityConfig())
+        command["formal?"] = try encode(FormalConfig())
         root["commands[]"] = command
         var quality = root["quality"] as? [String: Any] ?? [:]
         quality["discipline?"] = try encode(Discipline())
+        var rulesGate = try encode(QualityRulesConfig())
+        rulesGate["custom[]"] = try encode(SourceRule(id: "", message: ""))
+        quality["rules?"] = rulesGate
+        var packageGate = try encode(PackageGateConfig())
+        packageGate["layers?"] = try encode(PackagePolicy.Layering(allowed: [:]))
+        packageGate["pins?"] = try encode(PackagePolicy.PinPolicy())
+        quality["package?"] = packageGate
+        var ratchetsGate = try encode(RatchetGateConfig())
+        ratchetsGate["safetySuppressions?"] = try encode(RatchetGateConfig.SafetySuppressions())
+        ratchetsGate["records[]"] = try encode(RecordNumbering.DirectoryRule(directory: ""))
+        quality["ratchets?"] = ratchetsGate
         root["quality"] = quality
         return root
     }
@@ -457,6 +499,24 @@ enum Defaults {
         sample.quality.local = [""]
         sample.quality.discipline = Discipline()
         sample.quality.hygiene = HygieneConfig()
+        sample.quality.rules = QualityRulesConfig(
+            presets: [.noGCD],
+            custom: [SourceRule(id: "", pattern: "", maxLines: 0, message: "")]
+        )
+        sample.quality.package = PackageGateConfig(
+            layers: PackagePolicy.Layering(allowed: ["": [""]]),
+            pins: PackagePolicy.PinPolicy(canonicalURLs: ["": ""]),
+            requiredSettings: [""],
+            requireAnySetting: [[""]],
+            forbiddenDependencies: [""],
+            declaredImports: true,
+            importWhitelist: [""],
+            downstreamResolution: true
+        )
+        sample.quality.ratchets = RatchetGateConfig(
+            safetySuppressions: RatchetGateConfig.SafetySuppressions(),
+            records: [RecordNumbering.DirectoryRule(directory: "")]
+        )
         var sampleRelease = Configuration.Release()
         sampleRelease.appleSigning = AppleSigning.Options(identifier: "")
         sample.release = sampleRelease
@@ -472,6 +532,9 @@ enum Defaults {
                 git: [GitFixture(git: "", commit: "", into: "")],
                 mutation: Mutation(paths: [""], budget: 0),
                 benchmark: BenchmarkComparison(filter: "", shared: [""]),
+                determinism: DeterminismConfig(executable: ""),
+                apiStability: APIStabilityConfig(baseRef: ""),
+                formal: FormalConfig.sample,
                 paths: [""]
             )
         ]
@@ -501,7 +564,7 @@ enum StrictKeys {
     /// Maps whose keys are the user's.
     static let freeKeys: Set<String> = [
         "checks", "swift.environment", "swift.linuxImages", "swift.sanitizerSkips", "swift.testSkips",
-        "licenses.overrides"
+        "licenses.overrides", "quality.package.layers.allowed", "quality.package.pins.canonicalURLs"
     ]
 
     static func check(_ value: Any, against sample: Any, path: String, file: String) throws {

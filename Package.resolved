@@ -1,0 +1,15 @@
+{
+  "originHash" : "8a2f9bfb9fbfeec12f34abed8404c4a53680bf39fc198744e242381deb9f841b",
+  "pins" : [
+    {
+      "identity" : "projectkit",
+      "kind" : "remoteSourceControl",
+      "location" : "https://github.com/g-cqd/ProjectKit.git",
+      "state" : {
+        "revision" : "684036a8413e033c50a4944e0b9d2091c14598e8",
+        "version" : "0.1.0"
+      }
+    }
+  ],
+  "version" : 3
+}

@@ -1,4 +1,5 @@
 public import Foundation
+internal import ProjectKit
 
 #if canImport(FoundationNetworking)
     import FoundationNetworking
@@ -189,10 +190,33 @@ public struct Executor {
                 let problems = hygiene.evaluate(in: root)
                 for problem in problems { print(problem) }
                 if !problems.isEmpty { throw SwiftCIError("hygiene: \(problems.count) problem(s)") }
+            case .qualityRules(let rules):
+                if dryRun { return print("quality-rules: \(rules.allRules.map(\.id).joined(separator: ", "))") }
+                try emit(rules.evaluate(in: root), label: "quality-rules")
+            case .packageGate(let pkg):
+                if dryRun { return print("package-gate") }
+                try emit(try pkg.evaluate(in: root), label: "package-gate")
+            case .ratchetGate(let ratchets):
+                if dryRun { return print("ratchet-gate") }
+                try emit(ratchets.evaluate(in: root), label: "ratchet-gate")
+            case .determinism(_, let config):
+                if dryRun { return print("determinism: \(config.executable) \(config.paths.joined(separator: " "))") }
+                try config.run(in: root)
+            case .apiStability(_, let config):
+                if dryRun { return print("api-stability: \(config.baseRef ?? "<pr-base>")") }
+                try config.run(in: root)
+            case .formalLean(_, let config):
+                if dryRun { return print("formal-lean: \(config.leanProjects.joined(separator: ", "))") }
+                try config.runLeanProjects(in: root)
             case .archive(let executable, let os, let signing):
                 if dryRun { return print("archive \(executable) into \(Paths.distribution)") }
                 try archive(executable, os: os, signing: signing)
         }
+    }
+
+    private func emit(_ diagnostics: [ProjectDiagnostic], label: String) throws {
+        for diagnostic in diagnostics { print(inActions ? diagnostic.gitHubAnnotation : diagnostic.description) }
+        if !diagnostics.isEmpty { throw SwiftCIError("\(label): \(diagnostics.count) finding(s)") }
     }
 
     // MARK: swift-format

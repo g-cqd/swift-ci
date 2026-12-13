@@ -327,12 +327,13 @@ public struct Planner: Sendable {
         for command in configuration.commands {
             let actions = [
                 !command.run.isEmpty, command.tla != nil, command.git != nil, command.mutation != nil,
-                command.benchmark != nil
+                command.benchmark != nil, command.determinism != nil, command.apiStability != nil,
+                command.formal != nil
             ]
             .filter { $0 }.count
             guard actions == 1 else {
                 throw SwiftCIError(
-                    "commands.\(command.id): needs run, tla, git, mutation or benchmark, exactly one of them"
+                    "commands.\(command.id): needs run, tla, git, mutation, benchmark, determinism, apiStability or formal, exactly one of them"
                 )
             }
             if let benchmark = command.benchmark {

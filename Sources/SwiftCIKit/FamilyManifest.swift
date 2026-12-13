@@ -66,9 +66,7 @@ public enum FamilyManifest {
     /// Type-safe across pin kinds: a 40-char commit SHA only rewrites `revision:` pins, and a SemVer string only rewrites
     /// `from:` / `exact:` pins. Use ``rewritingVersions(_:to:kind:)`` to convert `revision:` pins into SemVer requirements.
     public static func rewriting(_ text: String, to revisions: [String: String]) -> String {
-        text.replacing(edge) { match in
-            let (full, _, repo, _, rawKind, oldValue) = match.output
-            guard let nextValue = revisions[String(repo).lowercased()] else { return String(full) }
+        rewritePins(in: text, lookup: revisions) { full, rawKind, oldValue, nextValue in
             let kind = PinKind(rawValue: String(rawKind)) ?? .revision
             let nextIsSHA = isCommitSHA(nextValue)
             guard (kind == .revision && nextIsSHA) || (kind != .revision && !nextIsSHA) else {
@@ -85,12 +83,22 @@ public enum FamilyManifest {
         to versions: [String: String],
         kind: PinKind = .from
     ) -> String {
-        text.replacing(edge) { match in
-            let (full, _, repo, _, oldKind, oldValue) = match.output
-            guard let version = versions[String(repo).lowercased()] else { return String(full) }
-            return String(full[..<oldKind.startIndex]) + kind.rawValue
+        rewritePins(in: text, lookup: versions) { full, oldKind, oldValue, version in
+            String(full[..<oldKind.startIndex]) + kind.rawValue
                 + String(full[oldKind.endIndex ..< oldValue.startIndex]) + version
                 + String(full[oldValue.endIndex...])
+        }
+    }
+
+    private static func rewritePins(
+        in text: String,
+        lookup: [String: String],
+        transform: (Substring, Substring, Substring, String) -> String
+    ) -> String {
+        text.replacing(edge) { match in
+            let (full, _, repo, _, oldKind, oldValue) = match.output
+            guard let nextValue = lookup[String(repo).lowercased()] else { return String(full) }
+            return transform(full, oldKind, oldValue, nextValue)
         }
     }
 

@@ -31,6 +31,9 @@ public enum FamilyManifest {
     private static var edge: Regex<(Substring, Substring, Substring, Substring?, Substring, Substring)> {
         /\.package\(\s*url:\s*"https:\/\/github\.com\/(g-cqd|Aemi-Studio)\/([^\/"]+?)(\.git)?"\s*,\s*(revision|from|exact):\s*"([0-9a-f]{40}|\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?)"/
     }
+    private static var helperEdge: Regex<(Substring, Substring, Substring, Substring)> {
+        /familyDependency\(\s*"([^\/"]+)"\s*,\s*(from|exact):\s*"(\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?)"/
+    }
     private static var sibling: Regex<(Substring, Substring)> {
         /\.package\(\s*path:\s*"\.\.\/([^\/"]+)\/?"/
     }
@@ -51,6 +54,11 @@ public enum FamilyManifest {
             let (_, owner, repo, _, rawKind, value) = match.output
             let kind = PinKind(rawValue: String(rawKind)) ?? .revision
             result.append(Pin(owner: String(owner), repository: String(repo), revision: String(value), kind: kind))
+        }
+        for match in text.matches(of: helperEdge) {
+            let (_, repo, rawKind, value) = match.output
+            let kind = PinKind(rawValue: String(rawKind)) ?? .from
+            result.append(Pin(owner: "g-cqd", repository: String(repo), revision: String(value), kind: kind))
         }
         return result
     }
@@ -95,8 +103,13 @@ public enum FamilyManifest {
         lookup: [String: String],
         transform: (Substring, Substring, Substring, String) -> String
     ) -> String {
-        text.replacing(edge) { match in
+        let primary = text.replacing(edge) { match in
             let (full, _, repo, _, oldKind, oldValue) = match.output
+            guard let nextValue = lookup[String(repo).lowercased()] else { return String(full) }
+            return transform(full, oldKind, oldValue, nextValue)
+        }
+        return primary.replacing(helperEdge) { match in
+            let (full, repo, oldKind, oldValue) = match.output
             guard let nextValue = lookup[String(repo).lowercased()] else { return String(full) }
             return transform(full, oldKind, oldValue, nextValue)
         }

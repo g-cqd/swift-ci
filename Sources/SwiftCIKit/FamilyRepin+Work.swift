@@ -158,7 +158,10 @@ extension FamilyRepin {
 
     /// The umbrella's submodules at the new revisions, committed and pushed, when the family's directory is one.
     func updateUmbrella(bumps: [String: String], changes: [Change]) throws {
-        guard FileManager.default.fileExists(atPath: family.root.appendingPathComponent(".gitmodules").path) else {
+        guard
+            FileManager.default.fileExists(atPath: family.root.appendingPathComponent(".git").path),
+            FileManager.default.fileExists(atPath: family.root.appendingPathComponent(".gitmodules").path)
+        else {
             return
         }
         let tracked = Family.trackedSubmodules(under: family.root)

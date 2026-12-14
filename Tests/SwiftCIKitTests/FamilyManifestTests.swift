@@ -113,5 +113,16 @@ struct FamilyManifestTests {
         #expect(safe.contains(#"Aemi.git", from: "0.1.0""#))
         #expect(safe.contains(#"AemiJSON.git", exact: "0.2.5""#))
         #expect(safe.contains(#"AemiHTTP.git", revision: "\#(Self.new)""#))
+
+        let helper = """
+            familyDependency("Aemi", from: "0.1.7"),
+            familyDependency("AemiHTML", exact: "0.1.3"),
+            """
+        let helperPins = FamilyManifest.pins(in: helper)
+        #expect(helperPins.map(\.package) == ["aemi", "aemihtml"])
+        #expect(helperPins.map(\.kind) == [.from, .exact])
+        let rewrittenHelper = FamilyManifest.rewriting(helper, to: ["aemi": "0.1.8", "aemihtml": "0.1.4"])
+        #expect(rewrittenHelper.contains(#"familyDependency("Aemi", from: "0.1.8")"#))
+        #expect(rewrittenHelper.contains(#"familyDependency("AemiHTML", exact: "0.1.4")"#))
     }
 }

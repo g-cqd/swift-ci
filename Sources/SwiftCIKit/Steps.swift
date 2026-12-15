@@ -144,8 +144,9 @@ public let leakSuppressions = """
 /// (`Subprocess20_processMonitorState`) does not work: ThreadSanitizer matches it against stack frames only. Eight tasks
 /// each running `true`, twenty times, under 1.0.2 on Linux: 33 to 49 reports without the list, none with it.
 public let raceSuppressions = """
-    # swift-ci: aemi's ByteBufferPool keeps its buffers in a Synchronization.Mutex, which ThreadSanitizer does not model.
+    # swift-ci: aemi's ByteBufferPool and ScratchPool keep their pools in a Synchronization.Mutex, which ThreadSanitizer does not model.
     race:AemiKernel14ByteBufferPool
+    race:AemiRuntime11ScratchPool
     # swift-ci: swift-subprocess keeps its I/O registrations and its process monitor in Synchronization.Mutexes.
     race:Subprocess7AsyncIO
     race:Subprocess12Registration

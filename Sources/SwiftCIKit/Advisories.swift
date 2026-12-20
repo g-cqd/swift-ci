@@ -74,12 +74,34 @@ public enum Advisories {
         return nil
     }
 
-    /// Whether `range` (as advisories write them: `>= 4.0.0, <= 5.1.1`, `<=5.1.1`, `4.0.0 - 4.3.0`, `= 1.2.3`) holds
-    /// `version`; nil when either cannot be read.
+    /// Whether `range` (as advisories write them: `>= 4.0.0, <= 5.1.1`, `>= 0.2.0 <= 1.23.0`, `<=5.1.1`,
+    /// `4.0.0 - 4.3.0`, `= 1.2.3`) holds `version`; nil when either cannot be read.
     public static func contains(_ range: String, _ version: String) -> Bool? {
         guard let pinned = SemanticVersion(version) else { return nil }
+        let operators = [">=", "<=", "==", ">", "<", "="]
         var holds = true
         for part in range.split(separator: ",").map({ $0.trimmingCharacters(in: .whitespaces) }) where !part.isEmpty {
+            // One or more space-separated comparator clauses: `<=5.1.1`, `>= 0.2.0 <= 1.23.0`.
+            if operators.contains(where: { part.hasPrefix($0) }) {
+                var rest = part[...]
+                while !rest.isEmpty {
+                    rest = rest.drop(while: \.isWhitespace)
+                    guard !rest.isEmpty else { break }
+                    guard let symbol = operators.first(where: { rest.hasPrefix($0) }) else { return nil }
+                    rest = rest.dropFirst(symbol.count).drop(while: \.isWhitespace)
+                    let token = rest.prefix { !$0.isWhitespace && !"<>=,".contains($0) }
+                    guard !token.isEmpty, let bound = SemanticVersion(String(token)) else { return nil }
+                    rest = rest.dropFirst(token.count)
+                    switch symbol {
+                        case ">=": holds = holds && pinned >= bound
+                        case "<=": holds = holds && pinned <= bound
+                        case ">": holds = holds && pinned > bound
+                        case "<": holds = holds && pinned < bound
+                        default: holds = holds && pinned == bound
+                    }
+                }
+                continue
+            }
             // Interval spellings maintainers write: `1.0.0..<1.19.2`, `1.3.0 ... 1.4.0`, `2.0.0<=2.4.0` (both ends in).
             for (separator, inclusive) in [("..<", false), ("...", true), ("<=", true)] {
                 guard let found = part.range(of: separator), found.lowerBound != part.startIndex else { continue }
@@ -101,16 +123,8 @@ public enum Advisories {
                 holds = holds && low <= pinned && pinned <= high
                 continue
             }
-            let operators = [">=", "<=", "==", ">", "<", "="]
-            let symbol = operators.first { part.hasPrefix($0) } ?? ""
-            guard let bound = SemanticVersion(String(part.dropFirst(symbol.count))) else { return nil }
-            switch symbol {
-                case ">=": holds = holds && pinned >= bound
-                case "<=": holds = holds && pinned <= bound
-                case ">": holds = holds && pinned > bound
-                case "<": holds = holds && pinned < bound
-                default: holds = holds && pinned == bound
-            }
+            guard let bound = SemanticVersion(part) else { return nil }
+            holds = holds && pinned == bound
         }
         return holds
     }

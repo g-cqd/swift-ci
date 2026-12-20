@@ -56,7 +56,7 @@ let usage = """
     Options: --root DIR (default: the current directory), --config FILE (default: .ci/action.json).
     """
 
-let version = "0.1.12"
+let version = "0.1.13"
 
 struct Arguments {
     var positional: [String] = []

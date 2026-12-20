@@ -74,6 +74,13 @@ struct AdvisoriesTests {
                 && Advisories.contains("2.0.0<=2.4.0", "2.37.5") == false
         )
         #expect(Advisories.contains("x..<1.0", "0.5.0") == nil)
+        // Space-separated compound bounds (as GitHub published for swift-certificates GHSA-48h7-29r9-gqp4).
+        #expect(Advisories.contains(">= 0.2.0 <= 1.23.0", "1.23.0") == true)
+        #expect(Advisories.contains(">= 0.2.0 <= 1.23.0", "1.23.1") == false)
+        #expect(Advisories.contains(">= 0.2.0 <= 1.23.0", "0.1.9") == false)
+        #expect(Advisories.contains(">=0.2.0 <1.23.1", "1.23.0") == true)
+        #expect(Advisories.contains(">=0.2.0 <1.23.1", "1.23.1") == false)
+        #expect(Advisories.contains(">= 1.0.0 bogus", "1.0.0") == nil)
     }
 
     @Test func `GitHub locations, HTTPS and SSH, with or without .git; elsewhere none`() {

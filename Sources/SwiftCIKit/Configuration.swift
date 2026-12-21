@@ -26,6 +26,8 @@ public struct Configuration: Codable, Sendable, Equatable {
     public var platforms: [Platform] = []
     /// Optional line-coverage floor checked after `macos-debug` (`CoverageFloor`).
     public var coverage: CoverageFloor?
+    /// Local git hook orchestration (`swift-ci hooks`: `pre-commit` & `pre-push`).
+    public var hooks = HooksConfig()
     public var quality = Quality()
     public var release: Release?
     public var documentation: Documentation?
@@ -593,6 +595,7 @@ enum Defaults {
             Configuration.Platform(name: "", destination: "", sdk: "", triple: "", target: "")
         ]
         sample.coverage = CoverageFloor(minimum: 0, modules: ["": 0])
+        sample.hooks = HooksConfig.sample
         return sample
     }
 

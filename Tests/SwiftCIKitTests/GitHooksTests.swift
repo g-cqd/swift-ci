@@ -1,0 +1,180 @@
+import Foundation
+import ProjectKit
+import SwiftCIKit
+import Testing
+
+@Suite("GitHooks · Install, Trust, Policies & Index Snapshots")
+struct GitHooksTests {
+    @Test("HooksConfig decodes commitMessage, branchName, and prePush without unknown-key errors")
+    func hooksConfigDecoding() throws {
+        let json = """
+            {
+              "hooks": {
+                "prePush": ["quality", "debug"],
+                "skipOnDocsOnly": false,
+                "cache": true,
+                "commitMessage": {
+                  "pattern": "^(feat|fix|ci)(\\\\(.+\\\\))?:\\\\s.+",
+                  "error": "Conventional commit required",
+                  "base": "origin/main",
+                  "rejectTrailers": ["Co-Authored-By"]
+                },
+                "branchName": {
+                  "pattern": "^(feat|fix|ci)/[a-z0-9-]+$",
+                  "error": "Use type/slug",
+                  "skip": ["main"]
+                }
+              }
+            }
+            """
+        let config = try Configuration.decode(Data(json.utf8))
+        #expect(config.hooks.prePush == ["quality", "debug"])
+        #expect(config.hooks.skipOnDocsOnly == false)
+        #expect(config.hooks.commitMessage?.rejectTrailers == ["Co-Authored-By"])
+        #expect(config.hooks.branchName?.skip == ["main"])
+    }
+
+    @Test("HookPolicies validates commit titles, rejected trailers, and branch names")
+    func policiesValidation() {
+        let commitPolicy = HooksConfig.CommitMessagePolicy(
+            pattern: #"^(feat|fix|ci)(\(.+\))?:\s.+"#,
+            error: "Conventional commit required",
+            rejectTrailers: ["Co-Authored-By"]
+        )
+        let failures = HookPolicies.validateCommits(
+            [
+                ("abc1234", "feat(hooks): add swift-ci hooks"),
+                ("def5678", "wip bad message"),
+                ("ghi9012", "fix: clean title\n\nCo-Authored-By: Bot <bot@example.com>")
+            ],
+            policy: commitPolicy
+        )
+        #expect(failures.count == 2)
+        #expect(failures[0].sha == "def5678")
+        #expect(failures[1].sha == "ghi9012")
+        #expect(failures[1].reason.contains("Co-Authored-By"))
+
+        let branchPolicy = HooksConfig.BranchNamePolicy(
+            pattern: #"^(feat|fix|ci)/[a-z0-9-]+$"#,
+            error: "Use type/slug",
+            skip: ["main"]
+        )
+        #expect(HookPolicies.validateBranch(ref: "refs/heads/main", policy: branchPolicy) == nil)
+        #expect(HookPolicies.validateBranch(ref: "refs/heads/feat/hooks-engine", policy: branchPolicy) == nil)
+        let badBranch = HookPolicies.validateBranch(ref: "refs/heads/Random_Branch", policy: branchPolicy)
+        #expect(badBranch?.branch == "Random_Branch")
+        #expect(badBranch?.reason == "Use type/slug")
+    }
+
+    @Test("GitHooks installs absolute-path shims, reports status, and uninstalls only its own hooks")
+    func installStatusAndUninstall() throws {
+        let dir = FileManager.default.temporaryDirectory
+            .appendingPathComponent("swift-ci-hooks-test-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: dir) }
+
+        let installed = try GitHooks.install(to: dir, binaryPath: "/usr/local/bin/swift-ci")
+        #expect(installed.count == 2)
+        let script = try String(contentsOf: dir.appendingPathComponent("pre-commit"), encoding: .utf8)
+        #expect(script.contains(GitHooks.signature))
+        #expect(script.contains("'/usr/local/bin/swift-ci'"))
+        #expect(script.contains(#"exec "$BIN" hooks "$HOOK_NAME" "$@""#))
+
+        let statusBefore = GitHooks.status(in: dir)
+        #expect(statusBefore.allSatisfy { $0.state == "swift-ci" })
+
+        // Replace pre-push with a custom script — uninstall must leave it untouched.
+        try "#!/bin/sh\necho custom\n"
+            .write(
+                to: dir.appendingPathComponent("pre-push"),
+                atomically: true,
+                encoding: .utf8
+            )
+        let removed = try GitHooks.uninstall(from: dir)
+        #expect(removed == ["pre-commit"])
+        let statusAfter = GitHooks.status(in: dir)
+        #expect(statusAfter.first { $0.name == "pre-commit" }?.state == "missing")
+        #expect(statusAfter.first { $0.name == "pre-push" }?.state == "custom")
+    }
+
+    @Test("HookTrust defaults to untrusted and toggles via local git config")
+    func repositoryTrustToggle() throws {
+        let repo = FileManager.default.temporaryDirectory
+            .appendingPathComponent("swift-ci-trust-test-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: repo, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: repo) }
+
+        let initRes = try SubprocessRunner.run("git", arguments: ["init", "-q"], workingDirectory: repo)
+        #expect(initRes.succeeded)
+
+        #expect(HookTrust.isTrusted(in: repo) == false)
+        try HookTrust.setTrusted(true, in: repo)
+        #expect(HookTrust.isTrusted(in: repo) == true)
+        try HookTrust.setTrusted(false, in: repo)
+        #expect(HookTrust.isTrusted(in: repo) == false)
+    }
+
+    @Test("pre-commit snapshots staged blobs from git index and ignores unstaged edits")
+    func preCommitSnapshotsIndexOnly() throws {
+        let repo = FileManager.default.temporaryDirectory
+            .appendingPathComponent("swift-ci-snap-test-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: repo, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: repo) }
+
+        _ = try SubprocessRunner.run("git", arguments: ["init", "-q"], workingDirectory: repo)
+        _ = try SubprocessRunner.run(
+            "git",
+            arguments: ["config", "user.email", "t@example.com"],
+            workingDirectory: repo
+        )
+        _ = try SubprocessRunner.run("git", arguments: ["config", "user.name", "Test"], workingDirectory: repo)
+
+        let srcDir = repo.appendingPathComponent("Sources")
+        try FileManager.default.createDirectory(at: srcDir, withIntermediateDirectories: true)
+        let file = srcDir.appendingPathComponent("Clean.swift")
+        // Stage clean code matching a forbid rule, then write a forbidden call ONLY in the unstaged working tree.
+        try "public func ok() -> Int { 1 }\n".write(to: file, atomically: true, encoding: .utf8)
+        _ = try SubprocessRunner.run("git", arguments: ["add", "Sources/Clean.swift"], workingDirectory: repo)
+        try "public func bad() -> Int { fatalError() }\n".write(to: file, atomically: true, encoding: .utf8)
+
+        let configJSON = """
+            {
+              "quality": {
+                "rules": {
+                  "custom": [{
+                    "id": "no-fatal",
+                    "mode": "forbid",
+                    "pattern": "fatalError",
+                    "include": ["Sources/**"],
+                    "message": "no fatalError"
+                  }]
+                }
+              }
+            }
+            """
+        let config = try Configuration.decode(Data(configJSON.utf8))
+        let project = Project(kind: .package, xcode: nil, linux: true, formatters: [], corpus: ["Sources"])
+        let cacheDir = repo.appendingPathComponent(".cache")
+
+        // Staged blob is clean, so pre-commit MUST pass despite unstaged fatalError().
+        try GitHooks.runPreCommit(
+            root: repo,
+            configuration: config,
+            project: project,
+            lock: .builtIn,
+            cacheDirectory: cacheDir
+        )
+
+        // Now stage the bad file — pre-commit MUST fail.
+        _ = try SubprocessRunner.run("git", arguments: ["add", "Sources/Clean.swift"], workingDirectory: repo)
+        #expect(throws: SwiftCIError.self) {
+            try GitHooks.runPreCommit(
+                root: repo,
+                configuration: config,
+                project: project,
+                lock: .builtIn,
+                cacheDirectory: cacheDir
+            )
+        }
+    }
+}

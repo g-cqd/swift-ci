@@ -411,7 +411,7 @@ struct HookResultCache {
         guard enabled else { return }
         let fm = FileManager.default
         try? fm.createDirectory(at: directory, withIntermediateDirectories: true)
-        fm.createFile(atPath: directory.appendingPathComponent(key).path, contents: nil)
+        _ = fm.createFile(atPath: directory.appendingPathComponent(key).path, contents: nil)
         guard let names = try? fm.contentsOfDirectory(atPath: directory.path), names.count > capacity else { return }
         let sorted = names.sorted { lhs, rhs in
             let d1 =

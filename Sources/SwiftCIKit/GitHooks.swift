@@ -55,13 +55,25 @@ public enum GitHooks {
         return try ToolLock.load(root: root, configuration: configuration)
     }
 
-    /// Renders the POSIX hook shim executed by git. Uses only explicit absolute paths.
+    /// Renders the POSIX hook shim executed by git. Uses only explicit absolute paths (never hardcoding a
+    /// developer's `/Users/<name>` home path so tracked `.githooks/` files stay portable and pass Hygiene).
     public static func hookScript(binaryPath: String? = nil) -> String {
         var candidates: [String] = []
+        let home = NSHomeDirectory()
+        let defaultEntry = #""$HOME/.local/bin/swift-ci""#
         if let binaryPath, !binaryPath.isEmpty {
-            candidates.append(shellQuoted(binaryPath))
+            let entry: String
+            if !home.isEmpty, binaryPath.hasPrefix(home + "/") {
+                let suffix = String(binaryPath.dropFirst(home.count + 1))
+                entry = "\"$HOME/\(suffix)\""
+            } else {
+                entry = shellQuoted(binaryPath)
+            }
+            if entry != defaultEntry {
+                candidates.append(entry)
+            }
         }
-        candidates.append(#""$HOME/.local/bin/swift-ci""#)
+        candidates.append(defaultEntry)
         let candidateLines = candidates.map { "  \($0)" }.joined(separator: " \\\n")
 
         return """

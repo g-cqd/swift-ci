@@ -101,7 +101,9 @@ runs:
           || { cat "$RUNNER_TEMP/swift-ci-build.log"; exit 1; }
         BIN_DIR="$(env -u TOOLCHAINS swift build -c release --package-path "$SOURCE" --show-bin-path)"
         test -x "$BIN_DIR/swift-ci"
-        printf '%s\n' "$BIN_DIR" >> "$GITHUB_PATH"
+        install -d "$RUNNER_TEMP/swift-ci-bin"
+        install -m 0755 "$BIN_DIR/swift-ci" "$RUNNER_TEMP/swift-ci-bin/swift-ci"
+        echo "$RUNNER_TEMP/swift-ci-bin" >> "$GITHUB_PATH"
     - name: Cache · Save Swift CI
       if: ${{ steps.cache.outputs.cache-hit != 'true' }}
       uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0

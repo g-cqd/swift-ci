@@ -20,11 +20,8 @@ public enum CrossCompile {
             guard let sdk = platform.resolvedSDK, let triple = platform.resolvedTriple else {
                 throw SwiftCIError("platforms[\(platform.name)]: SwiftPM cross-compile requires sdk and triple")
             }
-            if inActions {
-                print("::group::Compatibility · \(platform.name)")
-            } else {
-                print("==> Compatibility · \(platform.name)")
-            }
+            let heading = "Compatibility · \(platform.name)"
+            print(inActions ? "::group::\(heading)" : "==> \(heading)")
             fflush(nil)
             defer {
                 if inActions { print("::endgroup::") }

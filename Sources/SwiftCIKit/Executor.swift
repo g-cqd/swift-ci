@@ -63,6 +63,11 @@ public struct Executor {
         }
     }
 
+    private func runStep(_ summary: String, _ work: () throws -> Void) throws {
+        if dryRun { return print(summary) }
+        try work()
+    }
+
     mutating func execute(_ step: Step) throws {
         switch step {
             case .run(let command):
@@ -206,16 +211,17 @@ public struct Executor {
                 if dryRun { return print("api-stability: \(config.baseRef ?? "<pr-base>")") }
                 try config.run(in: root)
             case .formalLean(_, let config):
-                if dryRun { return print("formal-lean: \(config.leanProjects.joined(separator: ", "))") }
-                try config.runLeanProjects(in: root)
-            case .docOptions(_, let config):
-                if dryRun { return print("doc-options: \(config.product) \(config.paths.joined(separator: " "))") }
-                try config.run(in: root)
-            case .selfAnalysis(_, let config):
-                if dryRun {
-                    return print("self-analysis: \(config.product) \(config.arguments.joined(separator: " "))")
+                try runStep("formal-lean: \(config.leanProjects.joined(separator: ", "))") {
+                    try config.runLeanProjects(in: root)
                 }
-                try config.run(in: root)
+            case .docOptions(_, let config):
+                try runStep("doc-options: \(config.product) \(config.paths.joined(separator: " "))") {
+                    try config.run(in: root)
+                }
+            case .selfAnalysis(_, let config):
+                try runStep("self-analysis: \(config.product) \(config.arguments.joined(separator: " "))") {
+                    try config.run(in: root)
+                }
             case .crossCompile(let platforms, let environment):
                 if dryRun {
                     return print(

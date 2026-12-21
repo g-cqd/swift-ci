@@ -56,7 +56,7 @@ let usage = """
     Options: --root DIR (default: the current directory), --config FILE (default: .ci/action.json).
     """
 
-let version = "0.2.1"
+let version = "0.2.2"
 
 struct Arguments {
     var positional: [String] = []
@@ -232,29 +232,7 @@ func main() throws {
             // swift-ci options <binary> <file or directory>...: the help and the documentation name the same options.
             let positional = arguments.positional
             guard positional.count >= 2 else { throw SwiftCIError("usage: swift-ci options <binary> <docs>...") }
-            let binary = positional[0]
-            let tool = URL(fileURLWithPath: binary).lastPathComponent
-            let help = try OptionsCheck.options(of: binary) { try Shell.output([binary] + $0, quiet: true) }
-            var files: [(name: String, text: String)] = []
-            for path in positional.dropFirst() {
-                let url = root.appendingPathComponent(path)
-                let paths =
-                    path.hasSuffix(".md")
-                    ? [url]
-                    : ((try? FileManager.default.contentsOfDirectory(at: url, includingPropertiesForKeys: nil)) ?? [])
-                        .filter { $0.pathExtension == "md" }
-                for file in paths.sorted(by: { $0.path < $1.path }) {
-                    files.append((file.lastPathComponent, try String(contentsOf: file, encoding: .utf8)))
-                }
-            }
-            let docs = OptionsCheck.documented(files, tool: tool)
-            let found = OptionsCheck.problems(help: help, mentioned: docs.mentioned, given: docs.given)
-            for option in found.undocumented { print("\(tool): \(option) is in --help but not in the documentation") }
-            for option in found.unknown { print("\(tool): \(option) is documented but not in --help") }
-            guard found.undocumented.isEmpty && found.unknown.isEmpty else {
-                throw SwiftCIError("options: the documentation and --help of \(tool) differ")
-            }
-            print("options: the \(help.count) options of \(tool) are documented, and only those")
+            try OptionsCheck.verify(binary: positional[0], paths: Array(positional.dropFirst()), in: root)
         case "licenses":
             let configuration = try Configuration.load(root: root, file: configFile)
             let (entries, rendered) = try Licenses.disclosure(root: root, overrides: configuration.licenses.overrides)

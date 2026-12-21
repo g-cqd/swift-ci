@@ -45,6 +45,14 @@ on:
         description: "Pass `--verify-smt` to `fcheck proofs`"
         type: boolean
         default: true
+      fcheck-version:
+        description: "Optional fcheck release version override (default: 0.12.23)"
+        type: string
+        default: "0.12.23"
+      fcheck-sha256:
+        description: "Optional Linux x86_64 SHA-256 matching fcheck-version"
+        type: string
+        default: "0cc2e8dfe8197d8e8611cc719449dc1873cc599eb0b26843be30fdd36ee4a44b"
       lean-projects:
         description: "JSON array of Lean 4 project directories to kernel-check with `lake build --wfail`"
         type: string
@@ -73,8 +81,11 @@ jobs:
         with:
           persist-credentials: false
 
-      - name: Install pinned fcheck ${{ env.FCHECK_VERSION }}
+      - name: Install pinned fcheck ${{ inputs.fcheck-version }}
         shell: bash
+        env:
+          FCHECK_VERSION: ${{ inputs.fcheck-version }}
+          FCHECK_LINUX_SHA256: ${{ inputs.fcheck-sha256 }}
         run: |
           set -euo pipefail
           curl --proto '=https' --tlsv1.2 -fsSL --retry 3 -o /tmp/fcheck.tar.gz \
@@ -86,6 +97,7 @@ jobs:
       - name: Verify contracts, generated artifacts & proof receipt
         shell: bash
         env:
+          FCHECK_VERSION: ${{ inputs.fcheck-version }}
           DO_VERIFY: ${{ inputs.fcheck-verify }}
           VERIFY_PATHS: ${{ inputs.verify-paths }}
           EMIT_SMT2: ${{ inputs.emit-smt2 }}
@@ -134,11 +146,18 @@ jobs:
         with:
           persist-credentials: false
 
-      - name: Build Lean 4 proofs (${{ matrix.dir }})
-        uses: leanprover/lean-action@ba3fdfe5c4476c925da13bf11a005ddb47e47aee # v1.7.1
-        with:
-          lake-package-directory: ${{ matrix.dir }}
-          build-args: "--wfail"
+      - name: Install Lean (pinned elan) & build (${{ matrix.dir }})
+        working-directory: ${{ matrix.dir }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          curl --proto '=https' --tlsv1.2 -fsSL --retry 3 -o /tmp/elan-init.sh \
+            https://raw.githubusercontent.com/leanprover/elan/227caca133724d5516bee25c2aeb3e609478f2d8/elan-init.sh
+          echo "a620ff1641616222c8d37c54845492004bb84d6877cdbc944dd65c1aa685bf53  /tmp/elan-init.sh" | sha256sum -c -
+          sh /tmp/elan-init.sh -y --default-toolchain "$(cat lean-toolchain)" --no-modify-path
+          rm -f /tmp/elan-init.sh
+          echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
+          "$HOME/.elan/bin/lake" build --wfail
 
       - name: Audit axioms of all *_spec theorems (0 sorryAx)
         if: ${{ inputs.lean-audit-module != '' }}

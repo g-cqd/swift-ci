@@ -134,12 +134,15 @@ public struct Configuration: Codable, Sendable, Equatable {
         public var name: String
         /// An `xcodebuild -destination`; default `generic/platform=<name>`.
         public var destination: String?
-        /// Apple SDK name for `xcrun --sdk <sdk>` SwiftPM cross-compilation (for example `iphoneos`, `appletvos`, `watchos`, `xros`).
-        public var sdk: String?
         /// Target triple for `swift build --triple <triple>` SwiftPM cross-compilation (for example `arm64-apple-ios18.0`).
         public var triple: String?
         /// Optional SwiftPM `--target` when cross-compiling with `sdk`/`triple`.
         public var target: String?
+        /// Apple SDK name for `xcrun --sdk <sdk>` SwiftPM cross-compilation (for example `iphoneos`, `appletvos`, `watchos`, `xros`).
+        public var sdk: String?
+
+        /// True when this platform entry uses SwiftPM SDK cross-compilation instead of `xcodebuild`.
+        public var isSwiftPM: Bool { sdk != nil || triple != nil }
 
         public init(
             name: String,
@@ -148,37 +151,26 @@ public struct Configuration: Codable, Sendable, Equatable {
             triple: String? = nil,
             target: String? = nil
         ) {
-            self.name = name
-            self.destination = destination
-            self.sdk = sdk
-            self.triple = triple
-            self.target = target
+            (self.name, self.destination, self.sdk, self.triple, self.target) = (name, destination, sdk, triple, target)
         }
 
-        /// True when this platform entry uses SwiftPM SDK cross-compilation instead of `xcodebuild`.
-        public var isSwiftPM: Bool { sdk != nil || triple != nil }
-
         public var resolvedSDK: String? {
-            if let sdk, !sdk.isEmpty { return sdk }
-            switch name.lowercased() {
-                case "ios": return "iphoneos"
-                case "tvos": return "appletvos"
-                case "watchos": return "watchos"
-                case "visionos", "xros": return "xros"
-                default: return nil
-            }
+            let explicit = sdk?.isEmpty == false ? sdk : nil
+            return explicit ?? Self.defaults[name.lowercased()]?.sdk
         }
 
         public var resolvedTriple: String? {
-            if let triple, !triple.isEmpty { return triple }
-            switch name.lowercased() {
-                case "ios": return "arm64-apple-ios18.0"
-                case "tvos": return "arm64-apple-tvos18.0"
-                case "watchos": return "arm64-apple-watchos11.0"
-                case "visionos", "xros": return "arm64-apple-xros2.0"
-                default: return nil
-            }
+            let explicit = triple?.isEmpty == false ? triple : nil
+            return explicit ?? Self.defaults[name.lowercased()]?.triple
         }
+
+        private static let defaults: [String: (sdk: String, triple: String)] = [
+            "ios": ("iphoneos", "arm64-apple-ios18.0"),
+            "tvos": ("appletvos", "arm64-apple-tvos18.0"),
+            "watchos": ("watchos", "arm64-apple-watchos11.0"),
+            "visionos": ("xros", "arm64-apple-xros2.0"),
+            "xros": ("xros", "arm64-apple-xros2.0")
+        ]
 
         public var resolvedDestination: String {
             destination

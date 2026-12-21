@@ -1,4 +1,5 @@
-internal import Foundation
+public import Foundation
+internal import ProjectKit
 
 /// Checks that a command-line tool's documentation and its `--help` name the same options (`swift-ci options`).
 ///
@@ -92,6 +93,33 @@ public enum OptionsCheck {
         var found: Set<String> = []
         for match in text.matches(of: /([^A-Za-z0-9-]|^)(--[a-z][a-z0-9-]*)/) { found.insert(String(match.output.2)) }
         return found
+    }
+
+    /// Checks that `binary`'s `--help` options match the Markdown documentation at `paths` under `root`.
+    public static func verify(binary: String, paths: [String], in root: URL) throws {
+        let tool = URL(fileURLWithPath: binary).lastPathComponent
+        let help = try options(of: binary) { try Shell.output([binary] + $0, directory: root, quiet: true) }
+        var files: [(name: String, text: String)] = []
+        for path in paths {
+            let url = root.appendingPathComponent(path)
+            guard let values = try? url.resourceValues(forKeys: [.isDirectoryKey]) else { continue }
+            if values.isDirectory == true {
+                for md in SourceWalker.files(in: url, extensions: ["md"]) {
+                    let fileURL = url.appendingPathComponent(md)
+                    files.append((fileURL.lastPathComponent, try String(contentsOf: fileURL, encoding: .utf8)))
+                }
+            } else {
+                files.append((url.lastPathComponent, try String(contentsOf: url, encoding: .utf8)))
+            }
+        }
+        let docs = documented(files, tool: tool)
+        let found = problems(help: help, mentioned: docs.mentioned, given: docs.given)
+        for option in found.undocumented { print("\(tool): \(option) is in --help but not in the documentation") }
+        for option in found.unknown { print("\(tool): \(option) is documented but not in --help") }
+        guard found.undocumented.isEmpty && found.unknown.isEmpty else {
+            throw SwiftCIError("options: the documentation and --help of \(tool) differ")
+        }
+        print("options: the \(help.count) options of \(tool) are documented, and only those")
     }
 
     /// The problems: options the help lists and the documentation never mentions, and options the documentation gives

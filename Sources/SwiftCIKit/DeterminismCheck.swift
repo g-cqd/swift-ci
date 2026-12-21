@@ -32,26 +32,7 @@ public struct DeterminismConfig: Codable, Sendable, Equatable {
 
     /// Runs the determinism gate in `root`.
     public func run(in root: URL) throws {
-        let buildArgs = Array(LinuxCxxHeaders.arguments(["swift", "build", "--product", executable]).dropFirst())
-        let build = try SubprocessRunner.run(
-            "swift",
-            arguments: buildArgs,
-            workingDirectory: root
-        )
-        guard build.succeeded else {
-            throw SwiftCIError("determinism: failed to build '\(executable)': \(build.stderrString)")
-        }
-        let binPathArgs = Array(LinuxCxxHeaders.arguments(["swift", "build", "--show-bin-path"]).dropFirst())
-        let binPathRes = try SubprocessRunner.run(
-            "swift",
-            arguments: binPathArgs,
-            workingDirectory: root
-        )
-        guard binPathRes.succeeded else {
-            throw SwiftCIError("determinism: --show-bin-path failed: \(binPathRes.stderrString)")
-        }
-        let binDir = binPathRes.stdoutString.trimmingCharacters(in: .whitespacesAndNewlines)
-        let binary = "\(binDir)/\(executable)"
+        let binary = try SwiftPMProduct.buildBinary(named: executable, context: "determinism", in: root)
 
         func invoke(_ targetArgs: [String]) throws -> Data {
             let res = try SubprocessRunner.run(binary, arguments: arguments + targetArgs, workingDirectory: root)

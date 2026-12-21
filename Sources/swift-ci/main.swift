@@ -2,6 +2,14 @@ import Foundation
 import ProjectKit
 import SwiftCIKit
 
+#if canImport(Darwin)
+    import Darwin
+#elseif canImport(Glibc)
+    import Glibc
+#elseif canImport(Musl)
+    import Musl
+#endif
+
 let usage = """
     swift-ci: plan, run and check a Swift package's or Xcode project's CI, the same way in CI and on a developer's machine.
 
@@ -62,7 +70,7 @@ let usage = """
     Options: --root DIR (default: the current directory), --config FILE (default: .ci/action.json).
     """
 
-let version = "0.3.4"
+let version = "0.3.5"
 
 struct Arguments {
     var positional: [String] = []
@@ -149,7 +157,15 @@ func main() throws {
         var formatters: [SwiftCIKit.Formatter] = []
         if fm.fileExists(atPath: root.appendingPathComponent(".swift-format").path) { formatters.append(.swiftFormat) }
         if fm.fileExists(atPath: root.appendingPathComponent(".swiftlint.yml").path) { formatters.append(.swiftLint) }
-        let fallback = Project(kind: .package, xcode: nil, linux: false, formatters: formatters, corpus: [])
+        let entries = (try? fm.contentsOfDirectory(atPath: root.path)) ?? []
+        let workspace = entries.first { $0.hasSuffix(".xcworkspace") }
+        let fallback = Project(
+            kind: workspace != nil ? .xcodeWorkspace : .package,
+            xcode: workspace,
+            linux: false,
+            formatters: formatters,
+            corpus: []
+        )
         return (configuration, fallback, lock)
     }
 
@@ -406,11 +422,22 @@ func main() throws {
                     try GitHooks.runPreCommit(root: root, configuration: configuration, project: project, lock: lock)
                 case "pre-push":
                     let (configuration, project, lock) = try hookContext()
+                    let pushedRefs: [GitHooks.PushRefUpdate]?
+                    if isatty(STDIN_FILENO) == 0,
+                        let stdinData = try? FileHandle.standardInput.readToEnd(),
+                        let stdinText = String(data: stdinData, encoding: .utf8),
+                        !stdinText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+                    {
+                        pushedRefs = GitHooks.parsePrePushStdin(stdinText)
+                    } else {
+                        pushedRefs = nil
+                    }
                     try GitHooks.runPrePush(
                         root: root,
                         configuration: configuration,
                         project: project,
                         lock: lock,
+                        pushedRefs: pushedRefs,
                         dryRun: dryRun
                     )
                 default:

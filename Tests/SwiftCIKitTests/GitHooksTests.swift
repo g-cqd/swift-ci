@@ -325,4 +325,67 @@ struct GitHooksTests {
         #expect(!CrossCompile.isValidIdentifier("ios/bad"))
         #expect(!CrossCompile.isValidIdentifier("ios;rm -rf /"))
     }
+
+    @Test("isSafeGitRef rejects option injection, ranges, and whitespace")
+    func safeGitRefValidation() {
+        #expect(GitHooks.isSafeGitRef("origin/main"))
+        #expect(GitHooks.isSafeGitRef("refs/heads/release-1.0"))
+        #expect(!GitHooks.isSafeGitRef(""))
+        #expect(!GitHooks.isSafeGitRef("--output=/tmp/pwn"))
+        #expect(!GitHooks.isSafeGitRef("-n0"))
+        #expect(!GitHooks.isSafeGitRef("HEAD..origin/main"))
+        #expect(!GitHooks.isSafeGitRef("origin/main --all"))
+    }
+
+    @Test("parsePrePushStdin detects deletions, tag-only pushes, and pushed branch refs")
+    func prePushStdinParsingAndSkipping() throws {
+        let updates = GitHooks.parsePrePushStdin(
+            """
+            (delete) 0000000000000000000000000000000000000000 refs/heads/old aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+            refs/tags/v0.3.5 bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb refs/tags/v0.3.5 0000000000000000000000000000000000000000
+            refs/heads/feat/clean cccccccccccccccccccccccccccccccccccccccc refs/heads/feat/clean 0000000000000000000000000000000000000000
+            """
+        )
+        #expect(updates.count == 3)
+        #expect(updates[0].isDeletion)
+        #expect(!updates[1].isDeletion && updates[1].isTag)
+        #expect(!updates[2].isDeletion && !updates[2].isTag)
+
+        // Deletion-only and tag-only pushes skip even with a failing branch policy.
+        let repo = FileManager.default.temporaryDirectory
+            .appendingPathComponent("swift-ci-stdin-test-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: repo, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: repo) }
+        _ = try SubprocessRunner.run("git", arguments: ["init", "-q"], workingDirectory: repo)
+
+        let strictBranch = try Configuration.decode(
+            Data(#"{"hooks":{"prePush":[],"branchName":{"pattern":"^release/[0-9]+$","skip":[]}}}"#.utf8)
+        )
+        let project = Project(kind: .package, xcode: nil, linux: true, formatters: [], corpus: [])
+
+        try GitHooks.runPrePush(
+            root: repo,
+            configuration: strictBranch,
+            project: project,
+            lock: .builtIn,
+            pushedRefs: [updates[0]]
+        )
+        try GitHooks.runPrePush(
+            root: repo,
+            configuration: strictBranch,
+            project: project,
+            lock: .builtIn,
+            pushedRefs: [updates[1]]
+        )
+        // Pushing non-matching branch ref MUST fail branch policy.
+        #expect(throws: SwiftCIError.self) {
+            try GitHooks.runPrePush(
+                root: repo,
+                configuration: strictBranch,
+                project: project,
+                lock: .builtIn,
+                pushedRefs: [updates[2]]
+            )
+        }
+    }
 }

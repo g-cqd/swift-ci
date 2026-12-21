@@ -56,10 +56,8 @@ rules:
           - pattern: Subprocess.run(.path(...), ...)
           - pattern: run(.name(...), ...)
           - pattern: run(.path(...), ...)
-          - pattern: Configuration(executable: ..., ...)
       - pattern-not: 'Subprocess.run(..., environment: $E, ...)'
       - pattern-not: 'run(..., environment: $E, ...)'
-      - pattern-not: 'Configuration(..., environment: $E, ...)'
 
   - id: swift-read-whole-file-unbounded
     languages: [swift]

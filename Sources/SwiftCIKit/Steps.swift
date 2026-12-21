@@ -131,33 +131,19 @@ public let leakSuppressions = """
 
     """
 
-/// What ThreadSanitizer must not report on Linux (swift:6.4.1-noble), and is not the project's: `Synchronization.Mutex` is not
-/// modelled, so an access to the value a `Mutex` guards is reported as a Swift access race, with or without the lock. A
-/// pool of buffers behind a `Mutex` and eight threads taking from it and giving back reproduce it with no other code.
-/// aemi's `ByteBufferPool` is such a pool, used by every encoder of AemiJSON, so any program that encodes on two threads
-/// reports it, and a test that runs the program fails with the sanitizer's exit code (66). The pattern is the pool's
-/// name, so a race anywhere else is still reported.
-///
-/// swift-subprocess keeps its I/O registrations and its process monitor's state in `Mutex`es too (`_registration`,
-/// `_processMonitorState`), so every program that runs a child process on two tasks reports them; the patterns name the
-/// functions that take those locks, nothing else of the package. A pattern on the lock's global itself
-/// (`Subprocess20_processMonitorState`) does not work: ThreadSanitizer matches it against stack frames only. Eight tasks
-/// each running `true`, twenty times, under 1.0.2 on Linux: 33 to 49 reports without the list, none with it.
+/// What ThreadSanitizer must not report on Linux (swift:6.4.1-noble), and is not the project's:
+/// `Synchronization.Mutex` inside precompiled `libswiftSynchronization.so` is not instrumented, so third-party
+/// packages that use `Synchronization.Mutex` directly trigger false Swift access races on Linux TSan.
+/// All family repositories use `AemiKernel.Lock`, which emits TSan mutex annotations directly, leaving only
+/// `swiftlang/swift-subprocess` here: it keeps its I/O registrations and process monitor state in `Mutex`es
+/// (`_registration`, `_processMonitorState`), so every program that runs a child process on two tasks reports
+/// them. The patterns name the functions that take those locks, nothing else of the package.
 public let raceSuppressions = """
-    # swift-ci: aemi's ByteBufferPool and ScratchPool keep their pools in a Synchronization.Mutex, which ThreadSanitizer does not model.
-    race:AemiKernel14ByteBufferPool
-    race:AemiRuntime11ScratchPool
     # swift-ci: swift-subprocess keeps its I/O registrations and its process monitor in Synchronization.Mutexes.
     race:Subprocess7AsyncIO
     race:Subprocess12Registration
     race:Subprocess37_unregisterProcessDescriptorAndNotify
     race:Subprocess25waitForProcessTermination
-    # swift-ci: AemiHTTP's ZstdContextPool keeps its pooled contexts in a Synchronization.Mutex, which ThreadSanitizer does not model.
-    race:HTTPZstd15ZstdContextPool
-    # swift-ci: AemiMCP's MCPConnection keeps its request/outbound state in a Synchronization.Mutex, which ThreadSanitizer does not model.
-    race:AemiMCP13MCPConnection
-    # swift-ci: AemiTestKit's TestClock keeps its sleepers and rendezvous waiters in a Synchronization.Mutex, which ThreadSanitizer does not model.
-    race:AemiTestKit0B5Clock
 
     """
 

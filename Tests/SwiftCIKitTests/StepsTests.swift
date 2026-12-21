@@ -48,7 +48,7 @@ struct StepsTests {
                 && leakSuppressions.contains("leak:Foundation7ProcessC3run\n")
                 && leakSuppressions.contains("leak:FoundationEssentials17readBytesFromFile\n")
         )
-        // On Linux, ThreadSanitizer is told about aemi's Mutex-guarded buffer pool, which it does not model, and nothing else.
+        // On Linux, ThreadSanitizer suppresses only third-party swift-subprocess Mutexes; family repos use AemiKernel.Lock.
         #expect(
             try steps(CheckID.linuxThread) == [
                 "write .build/swift-ci/tsan-suppressions.txt",
@@ -56,9 +56,12 @@ struct StepsTests {
                 "TSAN_OPTIONS=suppressions=.build/swift-ci/tsan-suppressions.txt setarch -R swift test --skip-build --sanitize=thread"
             ]
         )
-        #expect(raceSuppressions.contains("race:AemiKernel14ByteBufferPool\n"))
-        #expect(raceSuppressions.contains("race:HTTPZstd15ZstdContextPool\n"))
-        #expect(raceSuppressions.contains("race:AemiMCP13MCPConnection\n"))
+        #expect(!raceSuppressions.contains("race:AemiKernel14ByteBufferPool\n"))
+        #expect(!raceSuppressions.contains("race:HTTPZstd15ZstdContextPool\n"))
+        #expect(!raceSuppressions.contains("race:AemiMCP13MCPConnection\n"))
+        #expect(raceSuppressions.contains("race:Subprocess7AsyncIO\n"))
+        #expect(raceSuppressions.contains("race:Subprocess12Registration\n"))
+        #expect(raceSuppressions.contains("race:Subprocess37_unregisterProcessDescriptorAndNotify\n"))
         #expect(raceSuppressions.contains("race:Subprocess25waitForProcessTermination\n"))
         #expect(
             try steps(CheckID.macOSThread) == [
@@ -381,7 +384,7 @@ struct LinuxRaceSuppressionTests {
             return
         }
         #expect(contents == raceSuppressions + "race:AemiJSONRPC17JSONRPCConnection\n")
-        #expect(contents.contains("race:AemiKernel14ByteBufferPool\n"))
+        #expect(contents.contains("race:Subprocess25waitForProcessTermination\n"))
         #expect(!commandLines(try planner.steps(for: CheckID.macOSThread)).joined().contains("TSAN_OPTIONS"))
     }
 

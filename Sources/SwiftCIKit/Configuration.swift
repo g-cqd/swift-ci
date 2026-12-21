@@ -521,6 +521,10 @@ enum Defaults {
         command["selfAnalysis?"] = try encode(SelfAnalysisConfig())
         root["commands[]"] = command
         root["coverage?"] = try encode(CoverageFloor())
+        var hooksTemplate = root["hooks"] as? [String: Any] ?? [:]
+        hooksTemplate["commitMessage?"] = try encode(HooksConfig.CommitMessagePolicy())
+        hooksTemplate["branchName?"] = try encode(HooksConfig.BranchNamePolicy())
+        root["hooks"] = hooksTemplate
         var quality = root["quality"] as? [String: Any] ?? [:]
         quality["discipline?"] = try encode(Discipline())
         var rulesGate = try encode(QualityRulesConfig())

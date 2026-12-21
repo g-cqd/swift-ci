@@ -237,7 +237,8 @@ public enum GitHooks {
             if let swiftLint = try? safeLock.tool(named: "swiftlint"),
                 let bin = try? Executor(root: root).install(swiftLint)
             {
-                let lintArgs = ["lint", "--strict", "--quiet", "--config", ".swiftlint.yml", "--"] + uncached
+                let lintArgs =
+                    ["lint", "--strict", "--quiet", "--force-exclude", "--config", ".swiftlint.yml", "--"] + uncached
                 if !runHookCommand(bin.path, arguments: lintArgs, in: snapRoot) { failed = true }
             } else {
                 // Never record a clean cache entry when a configured linter could not run.

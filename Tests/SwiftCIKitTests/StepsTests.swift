@@ -157,7 +157,7 @@ struct StepsTests {
         let rest = Array(lines.dropFirst(2))
         #expect(
             rest.first
-                == "swift format lint --strict --parallel --configuration .swift-format Package.swift Sources/A/a.swift"
+                == "swift format lint --strict --parallel --configuration .swift-format -- Package.swift Sources/A/a.swift"
         )
         #expect(
             Array(rest.dropFirst()) == [

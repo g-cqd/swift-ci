@@ -18,7 +18,7 @@ public enum SwiftFormatLint {
     }
 
     public static func arguments(configuration: String, files: [String]) -> [String] {
-        ["swift", "format", "lint", "--strict", "--parallel", "--configuration", configuration] + files
+        ["swift", "format", "lint", "--strict", "--parallel", "--configuration", configuration, "--"] + files
     }
 
     /// The configuration to lint with here: nil for the project's own, else its JSON with the rules that need

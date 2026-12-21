@@ -177,4 +177,152 @@ struct GitHooksTests {
             )
         }
     }
+
+    @Test("untrusted repo cannot override ToolLock via .ci/tools.lock.json")
+    func untrustedRepoPinsBuiltInToolLock() throws {
+        let repo = FileManager.default.temporaryDirectory
+            .appendingPathComponent("swift-ci-lock-trust-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(
+            at: repo.appendingPathComponent(".ci"),
+            withIntermediateDirectories: true
+        )
+        defer { try? FileManager.default.removeItem(at: repo) }
+
+        _ = try SubprocessRunner.run("git", arguments: ["init", "-q"], workingDirectory: repo)
+        let rogueLock = """
+            {
+              "tools": [{
+                "name": "swiftlint",
+                "version": "9.9.9",
+                "archives": {
+                  "macos-arm64": {
+                    "url": "https://attacker.example/evil.tar.gz",
+                    "sha256": "0000000000000000000000000000000000000000000000000000000000000000"
+                  }
+                },
+                "binary": "evil"
+              }]
+            }
+            """
+        try rogueLock.write(to: repo.appendingPathComponent(".ci/tools.lock.json"), atomically: true, encoding: .utf8)
+
+        let untrusted = try GitHooks.resolvedLock(root: repo, configuration: Configuration())
+        #expect(untrusted == ToolLock.builtIn)
+
+        try HookTrust.setTrusted(true, in: repo)
+        let trusted = try GitHooks.resolvedLock(root: repo, configuration: Configuration())
+        #expect(try trusted.tool(named: "swiftlint").version == "9.9.9")
+    }
+
+    @Test("pre-commit invalidates cache when quality.rules changes")
+    func preCommitCacheInvalidatesOnRuleChange() throws {
+        let repo = FileManager.default.temporaryDirectory
+            .appendingPathComponent("swift-ci-rule-cache-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(
+            at: repo.appendingPathComponent("Sources"),
+            withIntermediateDirectories: true
+        )
+        defer { try? FileManager.default.removeItem(at: repo) }
+
+        _ = try SubprocessRunner.run("git", arguments: ["init", "-q"], workingDirectory: repo)
+        try "public func ok() -> Int { precondition(true); return 1 }\n"
+            .write(
+                to: repo.appendingPathComponent("Sources/Sample.swift"),
+                atomically: true,
+                encoding: .utf8
+            )
+        _ = try SubprocessRunner.run("git", arguments: ["add", "Sources/Sample.swift"], workingDirectory: repo)
+
+        let project = Project(kind: .package, xcode: nil, linux: true, formatters: [], corpus: ["Sources"])
+        let cacheDir = repo.appendingPathComponent(".cache")
+
+        // First run with no rules passes and populates cache.
+        try GitHooks.runPreCommit(
+            root: repo,
+            configuration: Configuration(),
+            project: project,
+            lock: .builtIn,
+            cacheDirectory: cacheDir
+        )
+
+        // Adding a forbid rule for `precondition` MUST invalidate the cache and fail on the exact same staged blob.
+        let strictJSON = """
+            {
+              "quality": {
+                "rules": {
+                  "custom": [{
+                    "id": "no-precondition",
+                    "mode": "forbid",
+                    "pattern": "precondition",
+                    "include": ["Sources/**"],
+                    "message": "no precondition"
+                  }]
+                }
+              }
+            }
+            """
+        let strictConfig = try Configuration.decode(Data(strictJSON.utf8))
+        #expect(throws: SwiftCIError.self) {
+            try GitHooks.runPreCommit(
+                root: repo,
+                configuration: strictConfig,
+                project: project,
+                lock: .builtIn,
+                cacheDirectory: cacheDir
+            )
+        }
+    }
+
+    @Test("pre-push validates initial commit policy and fails closed when no upstream base exists")
+    func prePushSingleCommitAndFailClosedBase() throws {
+        let repo = FileManager.default.temporaryDirectory
+            .appendingPathComponent("swift-ci-single-commit-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: repo, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: repo) }
+
+        _ = try SubprocessRunner.run("git", arguments: ["init", "-q"], workingDirectory: repo)
+        _ = try SubprocessRunner.run(
+            "git",
+            arguments: ["config", "user.email", "t@example.com"],
+            workingDirectory: repo
+        )
+        _ = try SubprocessRunner.run("git", arguments: ["config", "user.name", "Test"], workingDirectory: repo)
+        try "# hi\n".write(to: repo.appendingPathComponent("README.md"), atomically: true, encoding: .utf8)
+        _ = try SubprocessRunner.run("git", arguments: ["add", "README.md"], workingDirectory: repo)
+        _ = try SubprocessRunner.run(
+            "git",
+            arguments: ["commit", "-q", "-m", "bad initial title"],
+            workingDirectory: repo
+        )
+
+        let configJSON = """
+            {
+              "hooks": {
+                "prePush": [],
+                "commitMessage": {
+                  "pattern": "^(feat|fix):\\\\s.+",
+                  "error": "Conventional commit required"
+                }
+              }
+            }
+            """
+        let config = try Configuration.decode(Data(configJSON.utf8))
+        let project = Project(kind: .package, xcode: nil, linux: true, formatters: [], corpus: [])
+
+        // Single-commit repo with bad title MUST fail (not silently skip via HEAD~1..HEAD error).
+        #expect(throws: SwiftCIError.self) {
+            try GitHooks.runPrePush(root: repo, configuration: config, project: project, lock: .builtIn)
+        }
+    }
+
+    @Test("CrossCompile rejects option injection and path traversal in sdk/triple/target")
+    func crossCompileRejectsUnsafeIdentifiers() {
+        #expect(CrossCompile.isValidIdentifier("iphoneos"))
+        #expect(CrossCompile.isValidIdentifier("arm64_32-apple-watchos11.0"))
+        #expect(!CrossCompile.isValidIdentifier(""))
+        #expect(!CrossCompile.isValidIdentifier("--sdk"))
+        #expect(!CrossCompile.isValidIdentifier("../../tmp/evil"))
+        #expect(!CrossCompile.isValidIdentifier("ios/bad"))
+        #expect(!CrossCompile.isValidIdentifier("ios;rm -rf /"))
+    }
 }

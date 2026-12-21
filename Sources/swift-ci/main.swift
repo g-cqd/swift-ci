@@ -62,7 +62,7 @@ let usage = """
     Options: --root DIR (default: the current directory), --config FILE (default: .ci/action.json).
     """
 
-let version = "0.3.3"
+let version = "0.3.4"
 
 struct Arguments {
     var positional: [String] = []
@@ -140,7 +140,7 @@ func main() throws {
 
     func hookContext() throws -> (Configuration, Project, ToolLock) {
         let configuration = try Configuration.load(root: root, file: configFile)
-        let lock = try ToolLock.load(root: root, configuration: configuration)
+        let lock = try GitHooks.resolvedLock(root: root, configuration: configuration)
         if let project = try? Project.detect(root: root, configuration: configuration) {
             return (configuration, project, lock)
         }

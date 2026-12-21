@@ -1,8 +1,17 @@
 public import Foundation
 internal import ProjectKit
 
-/// Shared helper to build a SwiftPM executable product and return the path to its binary.
+/// Shared helper to resolve SwiftPM's debug bin directory and build executable products.
 enum SwiftPMProduct {
+    static func binPath(context: String, in root: URL) throws -> String {
+        let binPathArgs = Array(LinuxCxxHeaders.arguments(["swift", "build", "--show-bin-path"]).dropFirst())
+        let binPathRes = try SubprocessRunner.run("swift", arguments: binPathArgs, workingDirectory: root)
+        guard binPathRes.succeeded else {
+            throw SwiftCIError("\(context): --show-bin-path failed: \(binPathRes.stderrString)")
+        }
+        return binPathRes.stdoutString.trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
     static func buildBinary(named product: String, context: String, in root: URL) throws -> String {
         guard !product.isEmpty else { throw SwiftCIError("\(context): product must not be empty") }
         let buildArgs = Array(LinuxCxxHeaders.arguments(["swift", "build", "--product", product]).dropFirst())
@@ -10,13 +19,7 @@ enum SwiftPMProduct {
         guard build.succeeded else {
             throw SwiftCIError("\(context): failed to build '\(product)': \(build.stderrString)")
         }
-        let binPathArgs = Array(LinuxCxxHeaders.arguments(["swift", "build", "--show-bin-path"]).dropFirst())
-        let binPathRes = try SubprocessRunner.run("swift", arguments: binPathArgs, workingDirectory: root)
-        guard binPathRes.succeeded else {
-            throw SwiftCIError("\(context): --show-bin-path failed: \(binPathRes.stderrString)")
-        }
-        let binDir = binPathRes.stdoutString.trimmingCharacters(in: .whitespacesAndNewlines)
-        return "\(binDir)/\(product)"
+        return "\(try binPath(context: context, in: root))/\(product)"
     }
 }
 

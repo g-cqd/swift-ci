@@ -8,6 +8,17 @@ internal import ProjectKit
 /// runs `swift build --sdk <sdk> --triple <triple> [--target <target>] --scratch-path .build/cross-<triple>`,
 /// trying every platform before reporting failures so one run shows the complete compatibility matrix.
 public enum CrossCompile {
+    /// Rejects empty values, leading dashes (option injection), path separators, and `..` (path traversal).
+    public static func isValidIdentifier(_ value: String) -> Bool {
+        guard !value.isEmpty, !value.hasPrefix("-"), !value.contains("..") else { return false }
+        return value.unicodeScalars.allSatisfy { scalar in
+            (scalar >= "a" && scalar <= "z")
+                || (scalar >= "A" && scalar <= "Z")
+                || (scalar >= "0" && scalar <= "9")
+                || scalar == "." || scalar == "_" || scalar == "-"
+        }
+    }
+
     /// Runs SwiftPM SDK cross-compilation for every SwiftPM-configured platform in `platforms`.
     public static func run(
         platforms: [Configuration.Platform],
@@ -19,6 +30,15 @@ public enum CrossCompile {
         for platform in platforms where platform.isSwiftPM {
             guard let sdk = platform.resolvedSDK, let triple = platform.resolvedTriple else {
                 throw SwiftCIError("platforms[\(platform.name)]: SwiftPM cross-compile requires sdk and triple")
+            }
+            guard isValidIdentifier(sdk) else {
+                throw SwiftCIError("platforms[\(platform.name)]: invalid sdk '\(sdk)'")
+            }
+            guard isValidIdentifier(triple) else {
+                throw SwiftCIError("platforms[\(platform.name)]: invalid triple '\(triple)'")
+            }
+            if let target = platform.target, !target.isEmpty, !isValidIdentifier(target) {
+                throw SwiftCIError("platforms[\(platform.name)]: invalid target '\(target)'")
             }
             let heading = "Compatibility · \(platform.name)"
             print(inActions ? "::group::\(heading)" : "==> \(heading)")

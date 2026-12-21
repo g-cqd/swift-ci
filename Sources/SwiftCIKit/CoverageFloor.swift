@@ -98,44 +98,35 @@ public struct CoverageFloor: Codable, Sendable, Equatable {
         return failures
     }
 
-    /// Runs `xcrun llvm-cov export` against the latest `.profdata` and `.xctest` bundles in `root/.build`.
+    /// Runs `xcrun llvm-cov export` against the latest `.profdata` and `.xctest` bundles in `swift build --show-bin-path`.
     public func run(in root: URL, inActions: Bool = ProcessInfo.processInfo.environment["GITHUB_ACTIONS"] == "true")
         throws
     {
         guard !isEmpty else { return }
-        let buildDir = root.appendingPathComponent(".build").resolvingSymlinksInPath()
         let fm = FileManager.default
-        guard let enumerator = fm.enumerator(at: buildDir, includingPropertiesForKeys: [.isDirectoryKey]) else {
-            throw SwiftCIError("coverage: no .build directory found; run tests with --enable-code-coverage first")
-        }
-        var profdata: String?
-        var binaries: [String] = []
-        for case let url as URL in enumerator {
-            let path = url.path
-            let lower = path.lowercased()
-            guard lower.contains("/debug/") else { continue }
-            if url.lastPathComponent == "default.profdata", profdata == nil {
-                profdata = path
-            } else if url.pathExtension == "xctest" {
-                let name = url.deletingPathExtension().lastPathComponent
-                let bin = url.appendingPathComponent("Contents/MacOS/\(name)").path
-                if fm.isExecutableFile(atPath: bin) {
-                    binaries.append(bin)
-                }
-                enumerator.skipDescendants()
-            }
-        }
-        guard let profdata else {
+        let binDir = URL(filePath: try SwiftPMProduct.binPath(context: "coverage", in: root))
+        let profdataURL = binDir.appendingPathComponent("codecov/default.profdata")
+        guard fm.fileExists(atPath: profdataURL.path) else {
             throw SwiftCIError(
-                "coverage: no default.profdata found under .build; run tests with --enable-code-coverage"
+                "coverage: no \(profdataURL.path) found; run tests with --enable-code-coverage first"
             )
         }
+        let entries = (try? fm.contentsOfDirectory(at: binDir, includingPropertiesForKeys: nil)) ?? []
+        let binaries: [String] =
+            entries
+            .filter { $0.pathExtension == "xctest" }
+            .sorted { $0.lastPathComponent < $1.lastPathComponent }
+            .compactMap { bundle in
+                let name = bundle.deletingPathExtension().lastPathComponent
+                let bin = bundle.appendingPathComponent("Contents/MacOS/\(name)").path
+                return fm.isExecutableFile(atPath: bin) ? bin : nil
+            }
         guard let firstBinary = binaries.first else {
-            throw SwiftCIError("coverage: no .xctest bundles found under .build")
+            throw SwiftCIError("coverage: no .xctest bundles found in \(binDir.path)")
         }
         var args = [
             "llvm-cov", "export", "-format=text", "-summary-only",
-            "-instr-profile=\(profdata)",
+            "-instr-profile=\(profdataURL.path)",
             "-ignore-filename-regex=\(ignore)",
             firstBinary
         ]

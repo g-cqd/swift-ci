@@ -65,10 +65,6 @@ on:
 permissions:
   contents: read
 
-env:
-  FCHECK_VERSION: "0.12.23"
-  FCHECK_LINUX_SHA256: "0cc2e8dfe8197d8e8611cc719449dc1873cc599eb0b26843be30fdd36ee4a44b"
-
 jobs:
   fcheck-verify:
     name: Formal · Stage-0 fcheck (Zero-Z3)
@@ -88,6 +84,14 @@ jobs:
           FCHECK_LINUX_SHA256: ${{ inputs.fcheck-sha256 }}
         run: |
           set -euo pipefail
+          if [[ ! "$FCHECK_VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "::error::Invalid fcheck-version '$FCHECK_VERSION'"
+            exit 1
+          fi
+          if [[ ! "$FCHECK_LINUX_SHA256" =~ ^[0-9a-f]{64}$ ]]; then
+            echo "::error::Invalid fcheck-sha256 '$FCHECK_LINUX_SHA256'"
+            exit 1
+          fi
           curl --proto '=https' --tlsv1.2 -fsSL --retry 3 -o /tmp/fcheck.tar.gz \
             "https://github.com/g-cqd/fcheck/releases/download/v${FCHECK_VERSION}/fcheck-${FCHECK_VERSION}-linux-x86_64.tar.gz"
           echo "${FCHECK_LINUX_SHA256}  /tmp/fcheck.tar.gz" | sha256sum -c -
@@ -110,6 +114,7 @@ jobs:
           VERIFY_SMT: ${{ inputs.verify-smt }}
         run: |
           set -euo pipefail
+          set -f
           FCHECK="/tmp/fcheck-${FCHECK_VERSION}-linux-x86_64/fcheck"
           if [ "$DO_VERIFY" = "true" ]; then
             args=(verify --solver aemiformal)
@@ -117,8 +122,7 @@ jobs:
             [ -n "$EMIT_LEAN_PROJECT" ] && args+=(--emit-lean-project "$EMIT_LEAN_PROJECT")
             [ -n "$MODULE_NAME" ] && args+=(--module-name "$MODULE_NAME")
             [ "$CHECK_GENERATED" = "true" ] && args+=(--check-generated)
-            # shellcheck disable=SC2206
-            paths=($VERIFY_PATHS)
+            read -r -a paths <<< "$VERIFY_PATHS"
             "$FCHECK" "${args[@]}" "${paths[@]}"
           fi
           if [ "$DO_PROOFS" = "true" ]; then
@@ -126,8 +130,7 @@ jobs:
             [ -n "$PROOF_CONFIG" ] && [ -f "$PROOF_CONFIG" ] && args+=(--config "$PROOF_CONFIG")
             [ "$VERIFY_SMT" = "true" ] && args+=(--verify-smt)
             args+=(--strict)
-            # shellcheck disable=SC2206
-            paths=($PROOF_PATHS)
+            read -r -a paths <<< "$PROOF_PATHS"
             "$FCHECK" "${args[@]}" "${paths[@]}"
           fi
 
@@ -151,10 +154,15 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
+          TOOLCHAIN="$(tr -d '\r\n' < lean-toolchain)"
+          if [[ ! "$TOOLCHAIN" =~ ^leanprover/lean4:v[0-9]+\.[0-9]+\.[0-9]+(-rc[0-9]+)?$ ]]; then
+            echo "::error::Invalid lean-toolchain '$TOOLCHAIN'"
+            exit 1
+          fi
           curl --proto '=https' --tlsv1.2 -fsSL --retry 3 -o /tmp/elan-init.sh \
             https://raw.githubusercontent.com/leanprover/elan/227caca133724d5516bee25c2aeb3e609478f2d8/elan-init.sh
           echo "a620ff1641616222c8d37c54845492004bb84d6877cdbc944dd65c1aa685bf53  /tmp/elan-init.sh" | sha256sum -c -
-          sh /tmp/elan-init.sh -y --default-toolchain "$(cat lean-toolchain)" --no-modify-path
+          sh /tmp/elan-init.sh -y --default-toolchain "$TOOLCHAIN" --no-modify-path
           rm -f /tmp/elan-init.sh
           echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
           "$HOME/.elan/bin/lake" build --wfail
@@ -167,6 +175,10 @@ jobs:
           AUDIT_MODULE: ${{ inputs.lean-audit-module }}
         run: |
           set -euo pipefail
+          if [[ ! "$AUDIT_MODULE" =~ ^[A-Za-z_][A-Za-z0-9_.]*$ ]]; then
+            echo "::error::Invalid lean-audit-module '$AUDIT_MODULE'"
+            exit 1
+          fi
           cat > /tmp/audit_axioms.lean <<LEAN
           import Lean
           import ${AUDIT_MODULE}

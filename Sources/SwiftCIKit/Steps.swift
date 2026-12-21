@@ -156,6 +156,8 @@ public let raceSuppressions = """
     race:HTTPZstd15ZstdContextPool
     # swift-ci: AemiMCP's MCPConnection keeps its request/outbound state in a Synchronization.Mutex, which ThreadSanitizer does not model.
     race:AemiMCP13MCPConnection
+    # swift-ci: AemiTestKit's TestClock keeps its sleepers and rendezvous waiters in a Synchronization.Mutex, which ThreadSanitizer does not model.
+    race:AemiTestKit0B5Clock
 
     """
 

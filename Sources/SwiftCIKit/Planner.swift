@@ -269,9 +269,16 @@ public struct Planner: Sendable {
                         version = entry.version
                         install = true
                     } else if id == CheckID.platforms {
-                        // xcodebuild for iOS, tvOS, watchOS and visionOS needs the selected Xcode's toolchain: a
-                        // swift.org toolchain for macOS has no standard library for them.
-                        version = "xcode"
+                        if configuration.platforms.contains(where: \.isSwiftPM), let macOS = swift.macOSVersion {
+                            // SwiftPM SDK cross-compilation uses the primary Swift toolchain (so newer
+                            // swift-tools-version manifests resolve) paired with Xcode's Apple platform SDKs.
+                            version = macOS
+                            install = true
+                        } else {
+                            // xcodebuild for iOS, tvOS, watchOS and visionOS needs the selected Xcode's toolchain: a
+                            // swift.org toolchain for macOS has no standard library for them.
+                            version = "xcode"
+                        }
                     } else if let macOS = swift.macOSVersion {
                         version = macOS
                         install = true
@@ -328,12 +335,12 @@ public struct Planner: Sendable {
             let actions = [
                 !command.run.isEmpty, command.tla != nil, command.git != nil, command.mutation != nil,
                 command.benchmark != nil, command.determinism != nil, command.apiStability != nil,
-                command.formal != nil
+                command.formal != nil, command.docOptions != nil, command.selfAnalysis != nil
             ]
             .filter { $0 }.count
             guard actions == 1 else {
                 throw SwiftCIError(
-                    "commands.\(command.id): needs run, tla, git, mutation, benchmark, determinism, apiStability or formal, exactly one of them"
+                    "commands.\(command.id): needs run, tla, git, mutation, benchmark, determinism, apiStability, formal, docOptions or selfAnalysis, exactly one of them"
                 )
             }
             if let benchmark = command.benchmark {

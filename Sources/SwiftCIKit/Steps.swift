@@ -53,6 +53,14 @@ public enum Step: Sendable, Equatable {
     case apiStability(title: String, config: APIStabilityConfig)
     /// Lean 4 kernel-check step of a `formal` command.
     case formalLean(title: String, config: FormalConfig)
+    /// Build a product and check its `--help` options against documentation (`commands[].docOptions`).
+    case docOptions(title: String, config: DocOptionsConfig)
+    /// Build a product and run it against the repository itself (`commands[].selfAnalysis`).
+    case selfAnalysis(title: String, config: SelfAnalysisConfig)
+    /// SwiftPM cross-compilation against Apple platform SDKs (`platforms` entries with `sdk`/`triple`).
+    case crossCompile(platforms: [Configuration.Platform], environment: [String: String])
+    /// Enforce global or per-module line-coverage floors after `macos-debug` (`coverage`).
+    case coverageFloor(CoverageFloor)
     /// `.github/dependabot.yml` is the one swift-ci writes (``Dependabot``).
     case dependabot(Dependabot)
     /// `THIRD_PARTY_LICENSES.md` is what `Package.resolved` and the license files give (``Licenses``).
@@ -86,6 +94,11 @@ public enum Step: Sendable, Equatable {
             case .determinism(let title, _): title
             case .apiStability(let title, _): title
             case .formalLean(let title, _): title
+            case .docOptions(let title, _): title
+            case .selfAnalysis(let title, _): title
+            case .crossCompile(let platforms, _):
+                "Cross-Compile · \(platforms.map(\.name).joined(separator: ", "))"
+            case .coverageFloor: "Coverage · Enforce Floor"
             case .dependabot: "Dependabot · Configuration"
             case .licenses: "Dependencies · Licenses"
             case .threatModel: "Security · Threat Model"
@@ -214,6 +227,8 @@ public struct StepPlanner: Sendable {
         if let comparison = command.benchmark { return .benchmark(title: title, comparison: comparison) }
         if let det = command.determinism { return .determinism(title: title, config: det) }
         if let api = command.apiStability { return .apiStability(title: title, config: api) }
+        if let docOpts = command.docOptions { return .docOptions(title: title, config: docOpts) }
+        if let selfCheck = command.selfAnalysis { return .selfAnalysis(title: title, config: selfCheck) }
         return .shell(title: title, script: command.run)
     }
 
@@ -276,7 +291,12 @@ public struct StepPlanner: Sendable {
                     disableASLR: true
                 )
             case CheckID.consumer: return package(.debug, environment: [:])
-            case CheckID.macOSDebug: return project.isXcode ? try xcode(.debug) : package(.debug, coverage: true)
+            case CheckID.macOSDebug:
+                var steps = project.isXcode ? try xcode(.debug) : package(.debug, coverage: true)
+                if let floor = configuration.coverage, !floor.isEmpty {
+                    steps.append(.coverageFloor(floor))
+                }
+                return steps
             case CheckID.macOSRelease: return project.isXcode ? try xcode(.release) : package(.release)
             case CheckID.macOSAddress:
                 return project.isXcode ? try xcode(.sanitizer("address")) : package(.sanitizer("address"))
@@ -329,6 +349,13 @@ public struct StepPlanner: Sendable {
                 label = "\(sanitizer) sanitizer"
                 build += ["--sanitize=\(sanitizer)"]
                 test += ["--sanitize=\(sanitizer)"]
+                if sanitizer == "address", configuration.swift.undefinedBehaviorSanitizer {
+                    build += ["--sanitize=undefined"]
+                    test += ["--sanitize=undefined"]
+                }
+                if configuration.swift.disableXCTest {
+                    test += ["--disable-xctest"]
+                }
                 skips =
                     (configuration.swift.sanitizerSkips[sanitizer] ?? [])
                     + (configuration.swift.testSkips[sanitizer] ?? [])
@@ -418,26 +445,37 @@ public struct StepPlanner: Sendable {
         "-skipPackagePluginValidation", "-skipMacroValidation", "CODE_SIGNING_ALLOWED=NO", "SWIFT_SUPPRESS_WARNINGS=NO"
     ]
 
-    /// Every platform with `xcodebuild build`, which knows the SDKs (a package's schemes are its products, and
-    /// `<Package>-Package` builds every target).
+    /// Every platform: `xcodebuild build` for Xcode-destination platforms, and SwiftPM SDK cross-compilation
+    /// (`CrossCompile`) for platforms specifying `sdk`/`triple`.
     func platforms() throws -> [Step] {
-        let schemes = configuration.project.schemes
-        guard !schemes.isEmpty else {
-            throw SwiftCIError("platforms needs project.schemes (for a package, '<name>-Package' builds every target)")
-        }
+        let xcodePlatforms = configuration.platforms.filter { !$0.isSwiftPM }
+        let swiftPMPlatforms = configuration.platforms.filter(\.isSwiftPM)
         var steps: [Step] = []
-        for platform in configuration.platforms {
-            for scheme in schemes {
-                var arguments = ["xcodebuild", "build", "-scheme", scheme, "-destination", platform.resolvedDestination]
-                if let xcode = project.xcode {
-                    arguments.insert(
-                        contentsOf: [project.kind == .xcodeWorkspace ? "-workspace" : "-project", xcode],
-                        at: 2
-                    )
-                }
-                arguments += ["-derivedDataPath", Paths.derivedData] + Self.platformBuildSettings
-                steps.append(.run(ShellCommand("Build \(scheme) for \(platform.name)", arguments)))
+        if !xcodePlatforms.isEmpty {
+            let schemes = configuration.project.schemes
+            guard !schemes.isEmpty else {
+                throw SwiftCIError(
+                    "platforms needs project.schemes (for a package, '<name>-Package' builds every target)"
+                )
             }
+            for platform in xcodePlatforms {
+                for scheme in schemes {
+                    var arguments = [
+                        "xcodebuild", "build", "-scheme", scheme, "-destination", platform.resolvedDestination
+                    ]
+                    if let xcode = project.xcode {
+                        arguments.insert(
+                            contentsOf: [project.kind == .xcodeWorkspace ? "-workspace" : "-project", xcode],
+                            at: 2
+                        )
+                    }
+                    arguments += ["-derivedDataPath", Paths.derivedData] + Self.platformBuildSettings
+                    steps.append(.run(ShellCommand("Build \(scheme) for \(platform.name)", arguments)))
+                }
+            }
+        }
+        if !swiftPMPlatforms.isEmpty {
+            steps.append(.crossCompile(platforms: swiftPMPlatforms, environment: configuration.swift.environment))
         }
         return steps
     }

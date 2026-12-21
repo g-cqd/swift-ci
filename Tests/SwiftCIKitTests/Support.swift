@@ -56,6 +56,12 @@ func commandLines(_ steps: [Step]) -> [String] {
             case .determinism(_, let config): "determinism " + config.executable
             case .apiStability: "api-stability"
             case .formalLean(_, let config): "formal-lean " + config.leanProjects.joined(separator: ",")
+            case .docOptions(_, let config): "doc-options " + config.product
+            case .selfAnalysis(_, let config): "self-analysis " + config.product
+            case .crossCompile(let platforms, _):
+                "cross-compile " + platforms.map(\.name).joined(separator: ",")
+            case .coverageFloor(let floor):
+                "coverage-floor " + (floor.minimum.map { String($0) } ?? "modules")
             case .dependabot: "dependabot"
             case .licenses: "licenses"
             case .threatModel: "threat-model"

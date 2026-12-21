@@ -24,6 +24,8 @@ public struct Configuration: Codable, Sendable, Equatable {
     public var checks: [String: [Trigger]] = [:]
     /// Apple platforms built nightly and for a tag (`platforms` check).
     public var platforms: [Platform] = []
+    /// Optional line-coverage floor checked after `macos-debug` (`CoverageFloor`).
+    public var coverage: CoverageFloor?
     public var quality = Quality()
     public var release: Release?
     public var documentation: Documentation?
@@ -96,6 +98,10 @@ public struct Configuration: Codable, Sendable, Equatable {
         /// Extra Linux ThreadSanitizer stack symbols, only for reports shown to be the sanitizer's own blind spot (an access
         /// inside a `Synchronization.Mutex`, which it does not model on Linux), never for a race in the project's code.
         public var linuxRaceSuppressions: [String] = []
+        /// Enable UndefinedBehaviorSanitizer alongside AddressSanitizer (`--sanitize=address --sanitize=undefined`).
+        public var undefinedBehaviorSanitizer = false
+        /// Pass `--disable-xctest` when running sanitizer tests (useful for Swift Testing–only suites under Linux ASan).
+        public var disableXCTest = false
 
         public init() {}
 
@@ -124,14 +130,54 @@ public struct Configuration: Codable, Sendable, Equatable {
     }
 
     public struct Platform: Codable, Sendable, Equatable {
-        /// `iOS`, `tvOS`, `watchOS`, `visionOS`, `macCatalyst` or `macOS`.
+        /// `iOS`, `tvOS`, `watchOS`, `visionOS`, `macCatalyst` or `macOS` (or a descriptive label for SwiftPM cross-compilation).
         public var name: String
         /// An `xcodebuild -destination`; default `generic/platform=<name>`.
         public var destination: String?
+        /// Apple SDK name for `xcrun --sdk <sdk>` SwiftPM cross-compilation (for example `iphoneos`, `appletvos`, `watchos`, `xros`).
+        public var sdk: String?
+        /// Target triple for `swift build --triple <triple>` SwiftPM cross-compilation (for example `arm64-apple-ios18.0`).
+        public var triple: String?
+        /// Optional SwiftPM `--target` when cross-compiling with `sdk`/`triple`.
+        public var target: String?
 
-        public init(name: String, destination: String? = nil) {
+        public init(
+            name: String,
+            destination: String? = nil,
+            sdk: String? = nil,
+            triple: String? = nil,
+            target: String? = nil
+        ) {
             self.name = name
             self.destination = destination
+            self.sdk = sdk
+            self.triple = triple
+            self.target = target
+        }
+
+        /// True when this platform entry uses SwiftPM SDK cross-compilation instead of `xcodebuild`.
+        public var isSwiftPM: Bool { sdk != nil || triple != nil }
+
+        public var resolvedSDK: String? {
+            if let sdk, !sdk.isEmpty { return sdk }
+            switch name.lowercased() {
+                case "ios": return "iphoneos"
+                case "tvos": return "appletvos"
+                case "watchos": return "watchos"
+                case "visionos", "xros": return "xros"
+                default: return nil
+            }
+        }
+
+        public var resolvedTriple: String? {
+            if let triple, !triple.isEmpty { return triple }
+            switch name.lowercased() {
+                case "ios": return "arm64-apple-ios18.0"
+                case "tvos": return "arm64-apple-tvos18.0"
+                case "watchos": return "arm64-apple-watchos11.0"
+                case "visionos", "xros": return "arm64-apple-xros2.0"
+                default: return nil
+            }
         }
 
         public var resolvedDestination: String {
@@ -293,6 +339,10 @@ public struct Configuration: Codable, Sendable, Equatable {
         public var apiStability: APIStabilityConfig?
         /// Unified zero-Z3 `fcheck` + Lean 4 formal verification gate instead of a shell command (``FormalConfig``).
         public var formal: FormalConfig?
+        /// Build a product and check its `--help` options against documentation (``DocOptionsConfig``).
+        public var docOptions: DocOptionsConfig?
+        /// Build a product and run it against the repository itself (``SelfAnalysisConfig``).
+        public var selfAnalysis: SelfAnalysisConfig?
         /// Globs of the files whose change makes a push or a pull request run it (a benchmark when a hot path changed);
         /// empty runs it on every one. Scheduled and dispatched runs always run it.
         public var paths: [String] = []
@@ -324,6 +374,8 @@ public struct Configuration: Codable, Sendable, Equatable {
             determinism: DeterminismConfig? = nil,
             apiStability: APIStabilityConfig? = nil,
             formal: FormalConfig? = nil,
+            docOptions: DocOptionsConfig? = nil,
+            selfAnalysis: SelfAnalysisConfig? = nil,
             paths: [String] = []
         ) {
             self.id = id
@@ -336,6 +388,8 @@ public struct Configuration: Codable, Sendable, Equatable {
             self.determinism = determinism
             self.apiStability = apiStability
             self.formal = formal
+            self.docOptions = docOptions
+            self.selfAnalysis = selfAnalysis
             self.paths = paths
             self.os = os
             self.cadence = cadence
@@ -469,7 +523,10 @@ enum Defaults {
         command["determinism?"] = try encode(DeterminismConfig())
         command["apiStability?"] = try encode(APIStabilityConfig())
         command["formal?"] = try encode(FormalConfig())
+        command["docOptions?"] = try encode(DocOptionsConfig())
+        command["selfAnalysis?"] = try encode(SelfAnalysisConfig())
         root["commands[]"] = command
+        root["coverage?"] = try encode(CoverageFloor())
         var quality = root["quality"] as? [String: Any] ?? [:]
         quality["discipline?"] = try encode(Discipline())
         var rulesGate = try encode(QualityRulesConfig())
@@ -535,10 +592,15 @@ enum Defaults {
                 determinism: DeterminismConfig(executable: ""),
                 apiStability: APIStabilityConfig(baseRef: ""),
                 formal: FormalConfig.sample,
+                docOptions: DocOptionsConfig(product: ""),
+                selfAnalysis: SelfAnalysisConfig(product: ""),
                 paths: [""]
             )
         ]
-        sample.platforms = [Configuration.Platform(name: "", destination: "")]
+        sample.platforms = [
+            Configuration.Platform(name: "", destination: "", sdk: "", triple: "", target: "")
+        ]
+        sample.coverage = CoverageFloor(minimum: 0, modules: ["": 0])
         return sample
     }
 
@@ -564,7 +626,8 @@ enum StrictKeys {
     /// Maps whose keys are the user's.
     static let freeKeys: Set<String> = [
         "checks", "swift.environment", "swift.linuxImages", "swift.sanitizerSkips", "swift.testSkips",
-        "licenses.overrides", "quality.package.layers.allowed", "quality.package.pins.canonicalURLs"
+        "licenses.overrides", "quality.package.layers.allowed", "quality.package.pins.canonicalURLs",
+        "coverage.modules"
     ]
 
     static func check(_ value: Any, against sample: Any, path: String, file: String) throws {

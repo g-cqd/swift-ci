@@ -1,0 +1,148 @@
+name: Formal Proofs
+
+# Reusable Stage-0 (zero-Z3 fcheck) + Stage-1 (Lean 4 kernel + zero sorry/admit) formal verification workflow.
+# Replaces per-repository lean-proofs.yml / proofs.yml workflows so fcheck version/SHA pins live in one place.
+on:
+  workflow_call:
+    inputs:
+      fcheck-verify:
+        description: "Run `fcheck verify --solver aemiformal` on verify-paths"
+        type: boolean
+        default: true
+      verify-paths:
+        description: "Space-separated source paths for `fcheck verify`"
+        type: string
+        default: "Sources"
+      emit-smt2:
+        description: "Directory for `--emit-smt2` (empty omits flag)"
+        type: string
+        default: "Proofs/smt"
+      emit-lean-project:
+        description: "Directory for `--emit-lean-project` (empty omits flag)"
+        type: string
+        default: ""
+      module-name:
+        description: "Module name for `--module-name` (empty omits flag)"
+        type: string
+        default: ""
+      check-generated:
+        description: "Pass `--check-generated` to `fcheck verify`"
+        type: boolean
+        default: true
+      fcheck-proofs:
+        description: "Run `fcheck proofs --strict` on proof-paths"
+        type: boolean
+        default: true
+      proof-paths:
+        description: "Space-separated source paths for `fcheck proofs`"
+        type: string
+        default: "Sources"
+      proof-config:
+        description: "Config file for `--config` (empty omits flag)"
+        type: string
+        default: ".fcheck.json"
+      verify-smt:
+        description: "Pass `--verify-smt` to `fcheck proofs`"
+        type: boolean
+        default: true
+      lean-projects:
+        description: "JSON array of Lean 4 project directories to kernel-check with `lake build --wfail`"
+        type: string
+        default: "[]"
+
+permissions:
+  contents: read
+
+env:
+  FCHECK_VERSION: "0.12.23"
+  FCHECK_LINUX_SHA256: "0cc2e8dfe8197d8e8611cc719449dc1873cc599eb0b26843be30fdd36ee4a44b"
+
+jobs:
+  fcheck-verify:
+    name: Formal · Stage-0 fcheck (Zero-Z3)
+    if: ${{ inputs.fcheck-verify || inputs.fcheck-proofs }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Install pinned fcheck ${{ env.FCHECK_VERSION }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          curl --proto '=https' --tlsv1.2 -fsSL --retry 3 -o /tmp/fcheck.tar.gz \
+            "https://github.com/g-cqd/fcheck/releases/download/v${FCHECK_VERSION}/fcheck-${FCHECK_VERSION}-linux-x86_64.tar.gz"
+          echo "${FCHECK_LINUX_SHA256}  /tmp/fcheck.tar.gz" | sha256sum -c -
+          tar -xzf /tmp/fcheck.tar.gz -C /tmp
+          rm -f /tmp/fcheck.tar.gz
+
+      - name: Verify contracts, generated artifacts & proof receipt
+        shell: bash
+        env:
+          DO_VERIFY: ${{ inputs.fcheck-verify }}
+          VERIFY_PATHS: ${{ inputs.verify-paths }}
+          EMIT_SMT2: ${{ inputs.emit-smt2 }}
+          EMIT_LEAN_PROJECT: ${{ inputs.emit-lean-project }}
+          MODULE_NAME: ${{ inputs.module-name }}
+          CHECK_GENERATED: ${{ inputs.check-generated }}
+          DO_PROOFS: ${{ inputs.fcheck-proofs }}
+          PROOF_PATHS: ${{ inputs.proof-paths }}
+          PROOF_CONFIG: ${{ inputs.proof-config }}
+          VERIFY_SMT: ${{ inputs.verify-smt }}
+        run: |
+          set -euo pipefail
+          FCHECK="/tmp/fcheck-${FCHECK_VERSION}-linux-x86_64/fcheck"
+          if [ "$DO_VERIFY" = "true" ]; then
+            args=(verify --solver aemiformal)
+            [ -n "$EMIT_SMT2" ] && args+=(--emit-smt2 "$EMIT_SMT2")
+            [ -n "$EMIT_LEAN_PROJECT" ] && args+=(--emit-lean-project "$EMIT_LEAN_PROJECT")
+            [ -n "$MODULE_NAME" ] && args+=(--module-name "$MODULE_NAME")
+            [ "$CHECK_GENERATED" = "true" ] && args+=(--check-generated)
+            # shellcheck disable=SC2206
+            paths=($VERIFY_PATHS)
+            "$FCHECK" "${args[@]}" "${paths[@]}"
+          fi
+          if [ "$DO_PROOFS" = "true" ]; then
+            args=(proofs)
+            [ -n "$PROOF_CONFIG" ] && [ -f "$PROOF_CONFIG" ] && args+=(--config "$PROOF_CONFIG")
+            [ "$VERIFY_SMT" = "true" ] && args+=(--verify-smt)
+            args+=(--strict)
+            # shellcheck disable=SC2206
+            paths=($PROOF_PATHS)
+            "$FCHECK" "${args[@]}" "${paths[@]}"
+          fi
+
+  lean-kernel:
+    name: Formal · Stage-1 Lean 4 (${{ matrix.dir }})
+    if: ${{ inputs.lean-projects != '[]' && inputs.lean-projects != '' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        dir: ${{ fromJSON(inputs.lean-projects) }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Build Lean 4 proofs (${{ matrix.dir }})
+        uses: leanprover/lean-action@ba3fdfe5c4476c925da13bf11a005ddb47e47aee # v1.7.1
+        with:
+          lake-package-directory: ${{ matrix.dir }}
+          build-args: "--wfail"
+
+      - name: Reject sorry / admit placeholders
+        shell: bash
+        env:
+          LEAN_DIR: ${{ matrix.dir }}
+        run: |
+          set -euo pipefail
+          if grep -rnE '\b(sorry|admit)\b' "$LEAN_DIR" --include='*.lean' --exclude-dir='.lake'; then
+            echo "::error::Unfinished sorry/admit found in $LEAN_DIR"
+            exit 1
+          fi

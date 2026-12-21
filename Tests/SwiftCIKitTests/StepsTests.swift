@@ -227,7 +227,7 @@ struct StepsTests {
             ]
         )
         let obligations = try ToolLock.builtIn.tool(named: "arcleak-obligations")
-        #expect(obligations.binaryPath(for: .macOSArm64) == "arcleak-0.21.6-macos-arm64/arcleak")
+        #expect(obligations.binaryPath(for: .macOSArm64) == "arcleak-0.21.8-macos-arm64/arcleak")
         #expect(
             try obligations.archive(for: .linuxX86_64)
                 == ToolLock.builtIn.tool(named: "arcleak").archive(for: .linuxX86_64)
@@ -261,9 +261,9 @@ struct ToolLockTests {
         let dolly = try ToolLock.builtIn.tool(named: "dolly")
         #expect(
             try dolly.archive(for: .linuxX86_64).url
-                == "https://github.com/g-cqd/dolly/releases/download/v0.15.7/dolly-0.15.7-linux-x86_64.tar.gz"
+                == "https://github.com/g-cqd/dolly/releases/download/v0.15.9/dolly-0.15.9-linux-x86_64.tar.gz"
         )
-        #expect(dolly.binaryPath(for: .macOSArm64) == "dolly-0.15.7-macos-arm64/dolly")
+        #expect(dolly.binaryPath(for: .macOSArm64) == "dolly-0.15.9-macos-arm64/dolly")
         let swiftformat = try ToolLock.builtIn.tool(named: "swiftformat")
         #expect(swiftformat.binaryPath(for: .linuxX86_64) == "swiftformat_linux")
         #expect(swiftformat.binaryPath(for: .macOSArm64) == "swiftformat")
@@ -487,9 +487,9 @@ struct LinuxArm64PlatformTests {
 struct LocalToolLockTests {
     @Test func `litmus is pinned for local mutation testing on macOS only`() throws {
         let litmus = try ToolLock.builtIn.tool(named: "litmus")
-        #expect(litmus.version == "1.5.12")
+        #expect(litmus.version == "1.5.14")
         #expect(litmus.archives.keys.sorted() == [ToolLock.Platform.macOSArm64.rawValue])
-        #expect(litmus.binaryPath(for: .macOSArm64) == "litmus-1.5.12-macos-arm64/litmus")
+        #expect(litmus.binaryPath(for: .macOSArm64) == "litmus-1.5.14-macos-arm64/litmus")
         #expect(litmus.arguments == nil)
     }
 
@@ -498,7 +498,7 @@ struct LocalToolLockTests {
         let litmus = try ToolLock.builtIn.tool(named: "litmus")
         #expect(
             litmus.archives[ToolLock.Platform.macOSArm64.rawValue]?.sha256
-                == "eacba6ebd309f55a24be811ad2069d5aff7fb86426cfda2c03e7527119b0cb42"
+                == "7958bbb77c7f806fa831ba520680cc0c2a6f67672e76ae2fc911d5e2006c08ef"
         )
         let format = try ToolLock.builtIn.tool(named: "swiftformat")
         #expect(format.version == "0.64.7")

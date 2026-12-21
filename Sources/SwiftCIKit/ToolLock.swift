@@ -176,48 +176,48 @@ public struct ToolLock: Codable, Sendable, Equatable {
         return ToolLock(tools: [
             gcqd(
                 "arcleak",
-                "0.21.6",
-                mac: "00b3922edcab27d1056e1b2aef17ca8f4a1d37980f3732113f6c4f08f0f115c0",
-                linux: "b0327444be71b087dcf830ad7dc2688c35eeeb67ebaeab1cc57c615f8cc249b9"
+                "0.21.8",
+                mac: "b892361b569552de958d0947b4e7bac0360283e91364c82c6744b1def6463cd4",
+                linux: "c7e4635b341fc50008650d232f6fd70b4c86a138aefaab4785b970bb36ef2786"
             ),
             // arcleak's obligation checks (formerly fcheck 0.4): the same archive, `arcleak obligations`.
             gcqd(
                 "arcleak",
-                "0.21.6",
-                mac: "00b3922edcab27d1056e1b2aef17ca8f4a1d37980f3732113f6c4f08f0f115c0",
-                linux: "b0327444be71b087dcf830ad7dc2688c35eeeb67ebaeab1cc57c615f8cc249b9",
+                "0.21.8",
+                mac: "b892361b569552de958d0947b4e7bac0360283e91364c82c6744b1def6463cd4",
+                linux: "c7e4635b341fc50008650d232f6fd70b4c86a138aefaab4785b970bb36ef2786",
                 command: "obligations",
                 as: "arcleak-obligations"
             ),
             gcqd(
                 "deadwood",
-                "0.17.7",
-                mac: "853642e7a34fee42d9bb9a8289192d3520f76e05127a451c2aa18d4bd5564ff4",
-                linux: "c2c50cee3c1b316e58715316ac7e95e98e62eff2b4a7ea5ef39e5f0c1793f143"
+                "0.17.9",
+                mac: "d2003530a6b7d080ac0a1785e80c6aed7b7e601f2f8e0bccc18c7e649045c3e8",
+                linux: "71c0502e253d0429023fb1047a7e98ccbfd4c7a02ee8efc4b03c815b0b6e1e08"
             ),
             gcqd(
                 "dolly",
-                "0.15.7",
-                mac: "b94613e34179e9d1aafc732acf4dae1a8c1c1e2420a469bbe5a3513a3bc52bfa",
-                linux: "7d60cce8f80209afb30642c97ddfeda1d4dfc449fdb12762e58ef660d987cca6"
+                "0.15.9",
+                mac: "a9ce0bae6cb46bdd0cdff810f304de2d76c03f39753345658a82afcbfaae1e2c",
+                linux: "b00c6b899cc025ef1788bb48e27d2ea168a59de6e169c92bbcf37212173292af"
             ),
-            // fcheck 0.5+ is the former modeler: model checks (`check`) and proof citations.
+            // fcheck 0.5+ is the former modeler: model checks (`check`), zero-Z3 `verify`, and `proofs`.
             gcqd(
                 "fcheck",
-                "0.11.3",
-                mac: "37f9d5d8a3ac8c54a42a8068b96e60b627fb67a98f49e653b2daeb4d1ca18671",
-                linux: "e2492aadd8014b8c366f175abf24e75c60599715a5f63ba77a15f7ddbbc762ce",
+                "0.12.23",
+                mac: "6cb94f7d5de18392baa9e56cd03ab3ed352a143115b97453fc1cb532e1b34eb0",
+                linux: "0cc2e8dfe8197d8e8611cc719449dc1873cc599eb0b26843be30fdd36ee4a44b",
                 command: "check"
             ),
             // Local-only (mutation testing on this machine); macOS arm64 is the only published archive.
             Tool(
                 name: "litmus",
-                version: "1.5.12",
+                version: "1.5.14",
                 archives: [
                     Platform.macOSArm64.rawValue: .init(
                         url:
                             "https://github.com/g-cqd/litmus/releases/download/v{version}/litmus-{version}-macos-arm64.tar.gz",
-                        sha256: "eacba6ebd309f55a24be811ad2069d5aff7fb86426cfda2c03e7527119b0cb42"
+                        sha256: "7958bbb77c7f806fa831ba520680cc0c2a6f67672e76ae2fc911d5e2006c08ef"
                     )
                 ],
                 binary: "litmus-{version}-{platform}/litmus",

@@ -208,6 +208,32 @@ public struct Executor {
             case .formalLean(_, let config):
                 if dryRun { return print("formal-lean: \(config.leanProjects.joined(separator: ", "))") }
                 try config.runLeanProjects(in: root)
+            case .docOptions(_, let config):
+                if dryRun { return print("doc-options: \(config.product) \(config.paths.joined(separator: " "))") }
+                try config.run(in: root)
+            case .selfAnalysis(_, let config):
+                if dryRun {
+                    return print("self-analysis: \(config.product) \(config.arguments.joined(separator: " "))")
+                }
+                try config.run(in: root)
+            case .crossCompile(let platforms, let environment):
+                if dryRun {
+                    return print(
+                        platforms.map {
+                            "swift build --sdk \($0.resolvedSDK ?? "?") --triple \($0.resolvedTriple ?? "?")"
+                                + ($0.target.map { " --target \($0)" } ?? "")
+                        }
+                        .joined(separator: "\n")
+                    )
+                }
+                try CrossCompile.run(platforms: platforms, environment: environment, in: root, inActions: inActions)
+            case .coverageFloor(let floor):
+                if dryRun {
+                    return print(
+                        "coverage: min=\(floor.minimum.map { String($0) } ?? "none") modules=\(floor.modules.count)"
+                    )
+                }
+                try floor.run(in: root, inActions: inActions)
             case .archive(let executable, let os, let signing):
                 if dryRun { return print("archive \(executable) into \(Paths.distribution)") }
                 try archive(executable, os: os, signing: signing)

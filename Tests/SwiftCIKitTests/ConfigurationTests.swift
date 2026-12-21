@@ -28,7 +28,7 @@ struct ConfigurationTests {
     @Test(arguments: [
         (#"{"projetc": {}}"#, "unknown key 'projetc'"),
         (#"{"swift": {"version": ["6.4"]}}"#, "unknown key 'swift.version'"),
-        (#"{"platforms": [{"name": "iOS", "sdk": "x"}]}"#, "unknown key 'platforms[0].sdk'"),
+        (#"{"platforms": [{"name": "iOS", "arch": "x"}]}"#, "unknown key 'platforms[0].arch'"),
         (#"{"commands": [{"id": "x", "run": "y", "when": []}]}"#, "unknown key 'commands[0].when'")
     ])
     func `an unknown key is an error naming its path`(json: String, message: String) {

@@ -62,7 +62,7 @@ let usage = """
     Options: --root DIR (default: the current directory), --config FILE (default: .ci/action.json).
     """
 
-let version = "0.3.1"
+let version = "0.3.2"
 
 struct Arguments {
     var positional: [String] = []
@@ -137,6 +137,21 @@ func main() throws {
         .standardizedFileURL
     let configFile = arguments.options["--config"] ?? CIFolder.configuration
     let dryRun = arguments.flags.contains("--dry-run")
+
+    func hookContext() throws -> (Configuration, Project, ToolLock) {
+        let configuration = try Configuration.load(root: root, file: configFile)
+        let lock = try ToolLock.load(root: root, configuration: configuration)
+        if let project = try? Project.detect(root: root, configuration: configuration) {
+            return (configuration, project, lock)
+        }
+        // Multi-package workspace or root without schemes: still run formatters/rules/policies cleanly.
+        let fm = FileManager.default
+        var formatters: [SwiftCIKit.Formatter] = []
+        if fm.fileExists(atPath: root.appendingPathComponent(".swift-format").path) { formatters.append(.swiftFormat) }
+        if fm.fileExists(atPath: root.appendingPathComponent(".swiftlint.yml").path) { formatters.append(.swiftLint) }
+        let fallback = Project(kind: .package, xcode: nil, linux: false, formatters: formatters, corpus: [])
+        return (configuration, fallback, lock)
+    }
 
     func context() throws -> (Configuration, Project, ToolLock) {
         let configuration = try Configuration.load(root: root, file: configFile)
@@ -387,10 +402,10 @@ func main() throws {
                     let removed = try GitHooks.uninstall(from: hooksDir)
                     print(removed.isEmpty ? "no swift-ci hooks found" : "removed \(removed.joined(separator: ", "))")
                 case "pre-commit":
-                    let (configuration, project, lock) = try context()
+                    let (configuration, project, lock) = try hookContext()
                     try GitHooks.runPreCommit(root: root, configuration: configuration, project: project, lock: lock)
                 case "pre-push":
-                    let (configuration, project, lock) = try context()
+                    let (configuration, project, lock) = try hookContext()
                     try GitHooks.runPrePush(
                         root: root,
                         configuration: configuration,

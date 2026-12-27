@@ -26,10 +26,11 @@ let usage = """
                                                workflows (the quality check fails when the file differs)
       swift-ci run advisories                  every pinned version of every Package.resolved against the published
                                                advisories (its repository's and GitHub's database)
-      swift-ci plan [--event E --ref R --base SHA] [--github-output FILE]
+      swift-ci plan [--event E --ref R --base SHA] [--format ci-plan-v1] [--github-output FILE]
                                                the jobs of an event (JSON; GitHub outputs in Actions). E is a GitHub
                                                event name or a trigger: push, pull-request, merge-queue, nightly, tag,
-                                               dispatch. In GitHub Actions all three come from the run.
+                                               dispatch. In GitHub Actions all three come from the run. Use
+                                               --format ci-plan-v1 for the language-neutral g-cqd/ci DAG schema.
       swift-ci steps <check>                   the steps of a check, without running them
       swift-ci run <check> [--tag T] [--dry-run]
                                                run a check (or a command of .ci/action.json)
@@ -80,9 +81,9 @@ struct Arguments {
     init(_ arguments: [String]) throws {
         var index = 0
         let valued: Set<String> = [
-            "--root", "--config", "--event", "--ref", "--base", "--github-output", "--tag", "--assets", "--repository",
-            "--prefix", "--keep", "--stale-days", "--jobs", "--mode", "--cache-path", "--register", "--family",
-            "--output", "--name", "--release", "--dir"
+            "--root", "--config", "--event", "--ref", "--base", "--format", "--github-output", "--tag", "--assets",
+            "--repository", "--prefix", "--keep", "--stale-days", "--jobs", "--mode", "--cache-path", "--register",
+            "--family", "--output", "--name", "--release", "--dir"
         ]
         while index < arguments.count {
             let argument = arguments[index]
@@ -300,7 +301,14 @@ func main() throws {
             let hours = event.trigger == .nightly ? Git.hoursSinceLastCommit(root: root) : nil
             let plan = try Planner(configuration: configuration, project: project)
                 .plan(event: event, changedFiles: changed, hoursSinceLastCommit: hours)
-            print(try json(plan))
+            if let format = arguments.options["--format"] {
+                guard format == "ci-plan-v1" || format == "ci-plan/v1" else {
+                    throw SwiftCIError("plan: unsupported --format '\(format)' (expected ci-plan-v1)")
+                }
+                print(try json(CIPlanV1(plan: plan)))
+            } else {
+                print(try json(plan))
+            }
             // What the change does to the analysis itself (report only): changed check configuration, and
             // suppressions added or removed.
             var drift = CoverageDrift.Report()

@@ -83,10 +83,12 @@ toolchain and Xcode's own follow it.
 ### From another CI
 
 The CLI is the portable part: `--event` takes a trigger (`push`, `pull-request`, `merge-queue`, `nightly`, `tag`,
-`dispatch`) as well as a GitHub event name.
+`dispatch`) as well as a GitHub event name, and `--format ci-plan-v1` emits the language-neutral `ci-plan/v1` DAG schema
+consumed by `g-cqd/ci/.github/workflows/dag-ci.yml`.
 
 ```sh
 swift run --package-path swift-ci swift-ci plan --event push --ref main --base "$PREVIOUS_COMMIT"
+swift run --package-path swift-ci swift-ci plan --event push --ref main --format ci-plan-v1
 swift run --package-path swift-ci swift-ci run linux-debug
 ```
 

@@ -417,6 +417,7 @@ public struct StepPlanner: Sendable {
                     ShellCommand(
                         "Build \(scheme) for testing, \(label)",
                         [base[0], "build-for-testing"] + base.dropFirst() + extra
+                            + ["-skipPackagePluginValidation", "-skipMacroValidation"]
                     )
                 )
             )
@@ -424,7 +425,8 @@ public struct StepPlanner: Sendable {
                 .run(
                     ShellCommand(
                         "Test \(scheme), \(label)",
-                        [base[0], "test-without-building"] + base.dropFirst() + extra + ["-resultBundlePath", bundle]
+                        [base[0], "test-without-building"] + base.dropFirst() + extra
+                            + ["-skipPackagePluginValidation", "-skipMacroValidation", "-resultBundlePath", bundle]
                     )
                 )
             )

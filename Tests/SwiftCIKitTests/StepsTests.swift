@@ -94,17 +94,18 @@ struct StepsTests {
             #"{"project": {"schemes": ["App"], "testPlan": "Unit", "destination": "platform=iOS Simulator,name=iPhone 17", "packages": ["Core"]}}"#
         let base =
             "-workspace App.xcworkspace -scheme App -destination 'platform=iOS Simulator,name=iPhone 17' -derivedDataPath .build/swift-ci/DerivedData -testPlan Unit"
+        let skip = "-skipPackagePluginValidation -skipMacroValidation"
         #expect(
             try steps(CheckID.macOSDebug, json, project: xcode) == [
-                "xcodebuild build-for-testing \(base) -enableCodeCoverage YES",
-                "xcodebuild test-without-building \(base) -enableCodeCoverage YES -resultBundlePath .build/swift-ci/results/App-debug.xcresult",
+                "xcodebuild build-for-testing \(base) -enableCodeCoverage YES \(skip)",
+                "xcodebuild test-without-building \(base) -enableCodeCoverage YES \(skip) -resultBundlePath .build/swift-ci/results/App-debug.xcresult",
                 "swift build --build-tests --package-path Core --enable-code-coverage",
                 "swift test --skip-build --package-path Core --enable-code-coverage"
             ]
         )
         #expect(
             try steps(CheckID.macOSAddress, json, project: xcode)[0]
-                == "xcodebuild build-for-testing \(base) -enableAddressSanitizer YES"
+                == "xcodebuild build-for-testing \(base) -enableAddressSanitizer YES \(skip)"
         )
     }
 
